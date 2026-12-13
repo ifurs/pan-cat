@@ -1752,6 +1752,7 @@ cv.addEventListener('pointerdown',e=>{
 document.addEventListener('contextmenu',e=>e.preventDefault());
 window.addEventListener('keydown',e=>{
   gestured=true;music();
+  if(e.repeat)return; // a held key fires keydown again and again: act on the first press only
   if(e.code==='Escape'&&state==='wardrobe'){state='title';return;}
   if(state==='help'){if(e.code==='ArrowRight'||e.code==='Space'||e.code==='Enter'){helpPage<HELP.length-1?helpPage++:closeHelp();}else if(e.code==='ArrowLeft')helpPage=Math.max(0,helpPage-1);else if(e.code==='Escape')closeHelp();return;}
   if((e.code==='Escape'||e.code==='KeyP')&&state==='play'){setPause(!paused);return;}

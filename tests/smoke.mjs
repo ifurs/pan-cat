@@ -108,6 +108,28 @@ try {
   check(reloaded.fish === fish && fish > 12 && reloaded.owned.includes('head:bow'), `the run pays fish and they survive a reload with the wardrobe (12 → ${reloaded.fish})`);
   check(await page.evaluate(() => __pz.run()) === null, 'a finished run is not offered again');
 
+  // A held key repeats keydown (e.repeat). Only the first press may act: otherwise holding Enter on the
+  // title pages through the tutorial into a run, and holding P toggles the pause on and off.
+  const st = () => page.evaluate(() => __pz.st());
+  const hold = async (key, repeats = 10) => {
+    await page.keyboard.down(key);
+    for (let i = 0; i < repeats; i++) await page.keyboard.down(key); // Playwright sends these with repeat: true
+    await page.keyboard.up(key);
+  };
+  check(await st() === 'title', 'back on the title screen');
+  await page.evaluate(() => { __pz.SAVE().tut = 0; });
+  await hold('Enter');
+  check(await st() === 'help', `holding Enter opens the tutorial and stays on it (state: ${await st()})`);
+  await page.keyboard.press('Escape');
+  check(await st() === 'play', 'Escape on the tutorial starts the run');
+  await page.evaluate(() => __pz.pause(false));
+  await hold('KeyP', 3); // four keydowns: unguarded, this toggles the pause back off
+  const frozen = await page.evaluate(() => { const t = __pz.G().t; __pz.step(0.2); return __pz.G().t === t; });
+  check(frozen, 'holding P pauses once (the game stays paused)');
+  await hold('Space');
+  const resumed = await page.evaluate(() => { const t = __pz.G().t; __pz.step(0.2); return __pz.G().t > t; });
+  check(resumed, 'holding Space on the pause screen resumes once');
+
   check(!errors.length, 'no console errors, page errors or failed requests');
   for (const e of [...new Set(errors)].slice(0, 10)) console.log('    ' + e.slice(0, 300));
 } catch (e) {

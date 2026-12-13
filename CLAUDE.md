@@ -23,7 +23,7 @@ Pixel-art phone game in one file, `index.html`, served as-is by GitHub Pages (ht
 
 ## Tests and CI
 - `npm install` once (installs `playwright-core`; uses the cached Chromium headless shell, or `npx playwright-core install chromium-headless-shell`).
-- `npm test` (= `node tests/smoke.mjs`): loads the game at 375×812 with touch, seeds an unversioned save and checks it migrates, taps «ГРАТИ», plays, checks the run (`pyrizhok_run`) and the fish/wardrobe save (`pyrizhok_save`) survive a reload, and fails on any console error, page error or failed request. It uses `window.__pz` only; the game has no extra test code.
+- `npm test` (= `node tests/smoke.mjs`): loads the game at 375×812 with touch, seeds an unversioned save and checks it migrates, taps «ГРАТИ», plays, checks the run (`pyrizhok_run`) and the fish/wardrobe save (`pyrizhok_save`) survive a reload, and fails on any console error, page error or failed request. It also holds Enter, P and Space (auto-repeated keydowns must not act). It uses `window.__pz` only; the game has no extra test code.
 - `.github/workflows/smoke.yml` runs it on every push and PR.
 
 ## Publishing (GitHub Pages)
@@ -34,3 +34,6 @@ Pixel-art phone game in one file, `index.html`, served as-is by GitHub Pages (ht
 
 ## Dev files
 Prototypes and demos live in `dev/` (`original.html`, `cat-variants.*`, `chibi_rows.js`, `cat-sounds-demo.mp3`). With the Pages workflow they are not published; with branch deploy they are still public under `/dev/`.
+
+## Roadmap
+`docs/ROADMAP.md` (rows, v1.0 milestone, decisions) and `docs/CHECKPOINTS.md` (newest on top).
