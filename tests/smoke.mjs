@@ -130,6 +130,42 @@ try {
   const resumed = await page.evaluate(() => { const t = __pz.G().t; __pz.step(0.2); return __pz.G().t > t; });
   check(resumed, 'holding Space on the pause screen resumes once');
 
+  // Keyboard players cannot point: Space must pounce on the laser dot and jump into the landed box.
+  await page.evaluate(() => { const g = __pz.G(); g.banner = null; g.pose = null; g.ev = null; g.owner.st = 'back'; g.owner.t = 99; __pz.ev('laser'); });
+  await page.keyboard.press('Space');
+  check(await page.evaluate(() => __pz.G().ev && __pz.G().ev.n) === 1, 'Space hits the laser dot');
+  await page.evaluate(() => { const g = __pz.G(); g.ev = null; __pz.ev('box'); for (let i = 0; i < 90 && !g.ev.landed; i++) __pz.step(1 / 60); });
+  await page.keyboard.press('Space');
+  check(await page.evaluate(() => __pz.G().ev && __pz.G().ev.inBox > 0), 'Space jumps into the landed box');
+
+  // A tap on the black strip below the 180×320 playfield is not a swipe: the watching owner must not catch the cat.
+  await page.evaluate(() => { const g = __pz.G(); g.ev = null; g.banner = null; g.pose = null; g.owner.who = 'owner'; g.owner.st = 'look'; g.owner.t = 99; g.lives = 3; });
+  await page.touchscreen.tap(187, 795);
+  check(await page.evaluate(() => __pz.G().lives) === 3, 'a tap on the letterbox costs no life');
+
+  // Losing the last life pays the fish and retires the checkpoint at once: a reload during the
+  // defeat animation must not offer the run again.
+  const fish0 = await page.evaluate(() => { const g = __pz.G(); g.ev = null; g.pose = null; g.owner.st = 'look'; g.owner.t = 99; g.lives = 1; g.score = 150; g.broken = 1; __pz.save(); return __pz.SAVE().fish; });
+  check(await page.evaluate(() => !!__pz.run()), 'a checkpoint exists before the last life');
+  await tapLogical(page, 90, 150); // the owner is looking: caught, last life gone, the defeat animation starts
+  check(await page.evaluate(() => __pz.G().lives === 0 && __pz.G().ending > 0), 'the last life is lost');
+  await page.reload({ waitUntil: 'load' });
+  await ready(page);
+  const afterDefeat = await page.evaluate(() => ({ run: __pz.run(), fish: __pz.SAVE().fish }));
+  check(afterDefeat.run === null && afterDefeat.fish === fish0 + 11, `a reload during the defeat animation keeps the payout and no run (${fish0} → ${afterDefeat.fish})`);
+
+  // Two tabs: a purchase in one tab, then a sound toggle in the other, must not undo the purchase.
+  const page2 = await ctx.newPage();
+  page2.on('pageerror', (e) => errors.push('pageerror (tab 2): ' + e.message));
+  await page2.goto(url, { waitUntil: 'load' });
+  await ready(page2);
+  await page.evaluate(() => { const s = __pz.SAVE(); s.fish -= 20; s.owned.push('neck:bell'); s.neck = 'bell'; localStorage.setItem('pyrizhok_save', JSON.stringify(s)); });
+  await page2.waitForTimeout(200);
+  await tapLogical(page2, 162, 303); // the 🔊 button on page 2's title screen
+  const both = await page.evaluate(() => JSON.parse(localStorage.getItem('pyrizhok_save')));
+  check(both.owned.includes('neck:bell') && both.fish === afterDefeat.fish - 20 && both.muted === true, `a stale tab keeps the other tab's purchase (owned ${both.owned.join(',')}, muted ${both.muted})`);
+  await page2.close();
+
   check(!errors.length, 'no console errors, page errors or failed requests');
   for (const e of [...new Set(errors)].slice(0, 10)) console.log('    ' + e.slice(0, 300));
 } catch (e) {

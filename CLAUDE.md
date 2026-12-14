@@ -23,7 +23,7 @@ Pixel-art phone game in one file, `index.html`, served as-is by GitHub Pages (ht
 
 ## Tests and CI
 - `npm install` once (installs `playwright-core`; uses the cached Chromium headless shell, or `npx playwright-core install chromium-headless-shell`).
-- `npm test` (= `node tests/smoke.mjs`): loads the game at 375×812 with touch, seeds an unversioned save and checks it migrates, taps «ГРАТИ», plays, checks the run (`pyrizhok_run`) and the fish/wardrobe save (`pyrizhok_save`) survive a reload, and fails on any console error, page error or failed request. It also holds Enter, P and Space (auto-repeated keydowns must not act). It uses `window.__pz` only; the game has no extra test code.
+- `npm test` (= `node tests/smoke.mjs`): loads the game at 375×812 with touch, seeds an unversioned save and checks it migrates, taps «ГРАТИ», plays, checks the run (`pyrizhok_run`) and the fish/wardrobe save (`pyrizhok_save`) survive a reload, and fails on any console error, page error or failed request. It also holds Enter, P and Space (auto-repeated keydowns must not act), presses Space in the laser and box events, taps the letterbox, reloads during the defeat animation (no run, fish paid) and opens a second tab (a stale tab must not undo a purchase). It uses `window.__pz` only; the game has no extra test code.
 - `.github/workflows/smoke.yml` runs it on every push and PR.
 
 ## Publishing (GitHub Pages)
