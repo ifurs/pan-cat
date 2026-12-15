@@ -53,10 +53,14 @@ try {
   const ctx = await browser.newContext({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
   const page = await ctx.newPage();
   const errors = [];
-  page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
-  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-  page.on('response', (r) => { if (r.status() >= 400) errors.push(`http ${r.status()}: ${r.url()}`); });
-  page.on('requestfailed', (r) => errors.push(`request failed: ${r.url()}`));
+  // the same listeners on every tab, attached before it navigates
+  const watch = (p, tag) => {
+    p.on('console', (m) => { if (m.type() === 'error') errors.push(tag + 'console: ' + m.text()); });
+    p.on('pageerror', (e) => errors.push(tag + 'pageerror: ' + e.message));
+    p.on('response', (r) => { if (r.status() >= 400) errors.push(`${tag}http ${r.status()}: ${r.url()}`); });
+    p.on('requestfailed', (r) => errors.push(`${tag}request failed: ${r.url()}`));
+  };
+  watch(page, '');
 
   const t0 = Date.now();
   await page.goto(url, { waitUntil: 'load' });
@@ -142,6 +146,15 @@ try {
   await page.evaluate(() => { const g = __pz.G(); g.ev = null; g.banner = null; g.pose = null; g.owner.who = 'owner'; g.owner.st = 'look'; g.owner.t = 99; g.lives = 3; });
   await page.touchscreen.tap(187, 795);
   check(await page.evaluate(() => __pz.G().lives) === 3, 'a tap on the letterbox costs no life');
+  // The first letterbox row (logical y = 320 exactly) is outside the playfield too.
+  const edge = await page.evaluate(() => {
+    const cv = document.getElementById('c'), DPR = Math.min(window.devicePixelRatio || 1, 3); // as resize() in index.html
+    const S = Math.min(cv.width / 180, cv.height / 320), OX = (cv.width - 180 * S) / 2, OY = (cv.height - 320 * S) / 2;
+    const x = (90 * S + OX) / DPR, y = (320 * S + OY) / DPR, ly = (y * DPR - OY) / S;
+    cv.dispatchEvent(new PointerEvent('pointerdown', { clientX: x, clientY: y, bubbles: true, cancelable: true, pointerType: 'touch' }));
+    return { ly, lives: __pz.G().lives };
+  });
+  check(edge.ly === 320 && edge.lives === 3, `a tap on the first letterbox row (logical y ${edge.ly}) costs no life`);
 
   // Losing the last life pays the fish and retires the checkpoint at once: a reload during the
   // defeat animation must not offer the run again.
@@ -149,21 +162,60 @@ try {
   check(await page.evaluate(() => !!__pz.run()), 'a checkpoint exists before the last life');
   await tapLogical(page, 90, 150); // the owner is looking: caught, last life gone, the defeat animation starts
   check(await page.evaluate(() => __pz.G().lives === 0 && __pz.G().ending > 0), 'the last life is lost');
+  // an item already falling breaks during the defeat animation: +150 score, +1 broken (11 → 22 fish), a new record
+  await page.evaluate(() => { const g = __pz.G(); g.score += 150; g.broken += 1; __pz.step(1 / 60); });
   await page.reload({ waitUntil: 'load' });
   await ready(page);
-  const afterDefeat = await page.evaluate(() => ({ run: __pz.run(), fish: __pz.SAVE().fish }));
-  check(afterDefeat.run === null && afterDefeat.fish === fish0 + 11, `a reload during the defeat animation keeps the payout and no run (${fish0} → ${afterDefeat.fish})`);
+  const afterDefeat = await page.evaluate(() => ({ run: __pz.run(), fish: __pz.SAVE().fish, best: +localStorage.getItem('pyrizhok_best') }));
+  check(afterDefeat.run === null && afterDefeat.fish === fish0 + 22 && afterDefeat.best >= 300, `a reload during the defeat animation keeps the payout, the fish earned after the defeat and the record, and no run (${fish0} → ${afterDefeat.fish}, best ${afterDefeat.best})`);
 
   // Two tabs: a purchase in one tab, then a sound toggle in the other, must not undo the purchase.
   const page2 = await ctx.newPage();
-  page2.on('pageerror', (e) => errors.push('pageerror (tab 2): ' + e.message));
+  watch(page2, '(tab 2) ');
   await page2.goto(url, { waitUntil: 'load' });
   await ready(page2);
   await page.evaluate(() => { const s = __pz.SAVE(); s.fish -= 20; s.owned.push('neck:bell'); s.neck = 'bell'; localStorage.setItem('pyrizhok_save', JSON.stringify(s)); });
   await page2.waitForTimeout(200);
   await tapLogical(page2, 162, 303); // the 🔊 button on page 2's title screen
   const both = await page.evaluate(() => JSON.parse(localStorage.getItem('pyrizhok_save')));
-  check(both.owned.includes('neck:bell') && both.fish === afterDefeat.fish - 20 && both.muted === true, `a stale tab keeps the other tab's purchase (owned ${both.owned.join(',')}, muted ${both.muted})`);
+  check(both.owned.includes('neck:bell') && both.neck === 'bell' && both.fish === afterDefeat.fish - 20 && both.muted === true, `a stale tab keeps the other tab's purchase and equipped item (owned ${both.owned.join(',')}, neck ${both.neck}, muted ${both.muted})`);
+
+  // Sound toggled in tab 2 starts and stops tab 1's music at once (not at tab 1's next input).
+  await page.touchscreen.tap(187, 805); // a letterbox tap: the first gesture for tab 1's audio, no game action
+  const gain = () => page.evaluate(() => { const q = __pz.seq(); return { g: q ? q.gain : null, st: q && q.st }; });
+  await tapLogical(page2, 162, 303); // unmute from tab 2
+  await page.waitForTimeout(900);
+  const on = await gain();
+  await tapLogical(page2, 162, 303); // mute from tab 2
+  await page.waitForTimeout(900);
+  const off = await gain();
+  check(on.st === 'running' && on.g > 0.05 && off.g === null, `tab 2's sound toggle starts and stops tab 1's music (gain ${on.g && on.g.toFixed(3)}, ${on.st}; after mute the sequencer is ${off.g === null ? 'stopped' : 'still running'})`);
+
+  // A finished run in tab 1 must not leave tab 2's title with a stale Continue, even if tab 2 missed the event.
+  await page.evaluate(() => { __pz.resume(); Object.assign(__pz.G(), { score: 90, broken: 1 }); __pz.save(); }); // no checkpoint stored: resume() starts a fresh run
+  await page2.reload({ waitUntil: 'load' });
+  await ready(page2);
+  check(await page2.evaluate(() => !!__pz.run()), 'tab 2 sees tab 1\'s checkpoint');
+  await page.evaluate(() => __pz.finish());
+  await page2.waitForTimeout(200);
+  const fishPaid = await page.evaluate(() => __pz.SAVE().fish);
+  check(await page2.evaluate(() => __pz.run()) === null, 'tab 2 drops the checkpoint when tab 1 finishes the run');
+  await page.evaluate(() => { __pz.resume(); Object.assign(__pz.G(), { score: 60 }); __pz.save(); });
+  await page2.waitForTimeout(200);
+  await page2.evaluate(() => localStorage.removeItem('pyrizhok_run')); // tab 2's own write: no storage event in tab 2
+  await page2.evaluate(() => __pz.resume());
+  const r2 = await page2.evaluate(() => { const o = { st: __pz.st(), score: __pz.G().score }; __pz.finish(); o.fish = __pz.SAVE().fish; return o; });
+  check(r2.st !== 'play' || r2.score === 0, `Continue re-reads the checkpoint: no paid or removed run comes back (score ${r2.score})`);
+  check(r2.fish === fishPaid, `finishing in tab 2 pays nothing twice (fish ${fishPaid} → ${r2.fish})`);
+
+  // Tab 1 loses its last life, tab 2 saves a new run meanwhile; tab 1's animation ending must not delete it.
+  await page.evaluate(() => { __pz.resume(); const g = __pz.G(); g.ev = null; g.pose = null; g.banner = null; g.owner.who = 'owner'; g.owner.st = 'look'; g.owner.t = 99; g.lives = 1; __pz.save(); });
+  await tapLogical(page, 90, 150);
+  const lost = await page.evaluate(() => __pz.G().lives === 0 && __pz.G().ending > 0);
+  await page2.evaluate(() => { __pz.resume(); Object.assign(__pz.G(), { score: 46, broken: 3 }); __pz.save(); });
+  await page.evaluate(() => { for (let i = 0; i < 120 && __pz.st() === 'play'; i++) __pz.step(1 / 60); });
+  const kept = await page.evaluate(() => ({ st: __pz.st(), run: JSON.parse(localStorage.getItem('pyrizhok_run') || 'null') }));
+  check(lost && kept.st === 'over' && kept.run && kept.run.score === 46 && kept.run.broken === 3, `tab 1's defeat animation ends without deleting tab 2's new checkpoint (${kept.run ? 'score ' + kept.run.score : 'gone'})`);
   await page2.close();
 
   check(!errors.length, 'no console errors, page errors or failed requests');

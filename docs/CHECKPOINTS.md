@@ -2,6 +2,14 @@
 
 Newest on top.
 
+## 2026-12-15 · Codex round 4 fixes · R4.1–R4.7
+
+- Codex (static review) found 7 issues; all confirmed and fixed, none rejected, nothing parked.
+- Runs across tabs: the checkpoint is retired only on a run's first payout, the `storage` listener refreshes the title's Continue, and Continue re-reads the stored checkpoint, so a paid run cannot come back and one tab cannot delete the other's run.
+- Defeat: fish or a record earned during the defeat animation are paid at once, so a reload keeps them. Another tab's mute now stops the music here. The first letterbox row is outside the playfield.
+- Tests: equipped item in the stale-tab check; both tabs report console errors and failed requests; new checks for each fix (29 checks, was 22, all ok).
+- Check: `npm test` → all checks passed. Open: real phone; two real windows side by side.
+
 ## 2026-12-14 · V1.1 Codex review fixes · P1.5
 
 - Codex (Astra) reviewed v1.0: 4 findings, all real, all fixed in `index.html`.

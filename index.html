@@ -298,8 +298,10 @@ try{const s=JSON.parse(localStorage.getItem('pyrizhok_save')||'null');if(s&&type
 function persist(){try{localStorage.setItem('pyrizhok_save',JSON.stringify(SAVE));}catch(e){}}
 /* another tab wrote the save (a purchase, fish from a run): take it, so this tab's next write does not undo it */
 window.addEventListener('storage',e=>{try{
-  if(e.key==='pyrizhok_save'&&e.newValue){const s=JSON.parse(e.newValue);if(s&&typeof s==='object'){Object.assign(SAVE,migrate(s));muted=!!SAVE.muted;}}
+  if(e.key==='pyrizhok_save'&&e.newValue){const s=JSON.parse(e.newValue);if(s&&typeof s==='object'){Object.assign(SAVE,migrate(s));muted=!!SAVE.muted;music();}}
   if(e.key==='pyrizhok_best'&&e.newValue)best=Math.max(best,+e.newValue||0);
+  /* the other tab saved, finished or paid a run: the title's Continue must show what is stored now */
+  if(e.key==='pyrizhok_run'||e.key===null)savedRun=loadRun();
 }catch(_){}});
 
 /* ================= AUDIO ================= */
@@ -469,7 +471,9 @@ reset();
 function start(){if(!SAVE.tut)return openHelp('start');reset();debris=[];props=[];state='play';paused=false;newBest=false;meow();clearRun();
   G.mood=pickMood();
   G.banner={t:2.6,title:ROOMS[0].emoji+' '+ROOMS[0].name,sub:ROOMS[0].sub,lvl:1,mood:G.mood};G.owner.t=4;}
-function resumeRun(){const r=savedRun;if(!r)return start();
+/* the stored checkpoint, read again (another tab may have finished it); this tab's copy only if storage is blocked */
+function readRun(){try{localStorage.getItem('pyrizhok_run');}catch(e){return savedRun;}return loadRun();}
+function resumeRun(){const r=savedRun=readRun();if(!r)return start();
   reset();debris=[];props=[];for(const k of RUN_KEYS)if(r[k]!==undefined)G[k]=r[k];
   state='play';paused=false;newBest=false;G.hint=0;meow('excited');
   G.banner={t:2.6,title:room().emoji+' '+room().name,sub:'Продовжуємо з того самого місця',lvl:G.level+1,mood:G.mood};G.owner.st='back';G.owner.t=4;}
@@ -478,7 +482,7 @@ function resumeRun(){const r=savedRun;if(!r)return start();
 function payout(g){const gain=Math.floor(g.score/15)+g.broken; SAVE.fish+=gain-(g.paid||0); g.paid=gain; g.fishGain=gain;
   if(!g.skillSaved){SAVE.skill=SAVE.skill*0.4+g.skill*0.6;g.skillSaved=1;} persist();
   if(g.score>best){best=g.score;newBest=true;try{localStorage.setItem('pyrizhok_best',best);}catch(e){}}
-  clearRun();}
+  if(!g.retired){g.retired=1;clearRun();}} // only once: a later payout must not delete a run another tab saved since
 function finishRun(quit){const g=G;state='over';overT=0;paused=false;g.quit=!!quit;g.ending=0;
   payout(g); if(quit){g.cat.face='happy';g.cat.faceT=1.5;sfx.party();}}
 function setPause(on){if(state!=='play'||G.ending>0)return;paused=on;if(on)saveRun();sfx.click();music();}
@@ -761,7 +765,8 @@ function update(dt){
   if(paused)return;
   const g=G,o=g.owner,c=g.cat; g.t+=dt; g.hint-=dt;
   const diff=diffNow();
-  if(g.ending>0){g.ending-=dt;if(g.ending<=0){finishRun(false);return;}}
+  if(g.ending>0){if(g.lives<=0&&(Math.floor(g.score/15)+g.broken!==g.paid||g.score>best))payout(g); // a falling item broke after the defeat: a reload must keep it
+    g.ending-=dt;if(g.ending<=0){finishRun(false);return;}}
   g.saveT=(g.saveT||0)-dt; if(g.saveT<=0){g.saveT=3;saveRun();}
   if(g.banner){g.banner.t-=dt;if(g.banner.t<=0)g.banner=null;}
 
@@ -1756,7 +1761,7 @@ cv.addEventListener('pointerdown',e=>{
   e.preventDefault(); ac();
   const lx=(e.clientX*DPR-OX)/S, ly=(e.clientY*DPR-OY)/S;
   gestured=true;music();
-  if(lx<0||lx>LW||ly<0||ly>LH)return; // the black letterbox around the 180×320 playfield is not part of the game
+  if(lx<0||lx>=LW||ly<0||ly>=LH)return; // the black letterbox around the 180×320 playfield is not part of the game
   if(state!=='play'||paused){
     if(state==='over'&&overT<0.8)return;
     for(let i=BTN.length-1;i>=0;i--){const b=BTN[i];if(lx>=b.x&&lx<=b.x+b.w&&ly>=b.y&&ly<=b.y+b.h){b.fn();return;}}
@@ -1779,7 +1784,7 @@ window.addEventListener('keydown',e=>{
 function autoPause(){if(state==='play'&&!paused&&G.ending<=0){paused=true;}saveRun();music();}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)autoPause();else music();});
 window.addEventListener('pagehide',autoPause);window.addEventListener('blur',()=>{if(state==='play'&&!paused&&G.ending<=0)paused=true;});
-window.__pz={step:dt=>{update(dt);render();},seq:()=>SEQ&&{step:SEQ.step,t:AC.currentTime,st:AC.state},pause:v=>setPause(v),finish:()=>finishRun(true),resume:()=>resumeRun(),help:()=>openHelp('title'),run:()=>savedRun,save:()=>saveRun(),btn:()=>BTN,SAVE:()=>SAVE,wardrobe:openWardrobe,cat:(f,lk)=>{renderCat(f,{lk});return CB;},G:()=>G,ev:t=>startEvent(t),next:()=>{G.roomCount=ROOM_LEN;G.item=null;},st:()=>state,charm:()=>charm(),upd:dt=>update(dt),snd:()=>{ac();return {meow,sfx,petCat,buf:()=>SND_BUF};}};
+window.__pz={step:dt=>{update(dt);render();},seq:()=>SEQ&&{step:SEQ.step,t:AC.currentTime,st:AC.state,gain:SEQ.out.gain.value},pause:v=>setPause(v),finish:()=>finishRun(true),resume:()=>resumeRun(),help:()=>openHelp('title'),run:()=>savedRun,save:()=>saveRun(),btn:()=>BTN,SAVE:()=>SAVE,wardrobe:openWardrobe,cat:(f,lk)=>{renderCat(f,{lk});return CB;},G:()=>G,ev:t=>startEvent(t),next:()=>{G.roomCount=ROOM_LEN;G.item=null;},st:()=>state,charm:()=>charm(),upd:dt=>update(dt),snd:()=>{ac();return {meow,sfx,petCat,buf:()=>SND_BUF};}};
 
 let last=performance.now();
 function loop(now){
