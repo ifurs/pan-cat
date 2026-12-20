@@ -2,6 +2,14 @@
 
 Newest on top.
 
+## 2026-12-20 · Overnight polish (branch `claude/overnight-1220`, not committed)
+
+- Title with a saved run: the «★ score · рівень» line sat on top of the «💕 Позуй…» hint. With a saved run the three hints move up 5 px and closer together. New smoke check: no two lines of text overlap on the title, with and without a saved run (it failed before the fix).
+- Save: `migrate()` now turns fish stored as text into a number (a payout used to glue digits on: "7" + 4 = "74"), treats `null` fish (NaN saved by JSON) as missing, and drops a skill outside 0..1 so the difficulty can't go NaN. Real saves are unchanged. New smoke check (failed before the fix).
+- Phone pass at 375×812 by taps: title, every help page, wardrobe (cycle, a buy without enough fish), play, pause, title with a run, game over: every button inside the playfield and at least 30 CSS px.
+- Ideas for Ivan: `docs/IDEAS-overnight.md`.
+- Check: `npm test` → all checks passed (32). `SITE_DIR=_site` smoke on a fresh `_site/` → all checks passed.
+
 ## 2026-12-15 · Codex round 4 fixes · R4.1–R4.7
 
 - Codex (static review) found 7 issues; all confirmed and fixed, none rejected, nothing parked.

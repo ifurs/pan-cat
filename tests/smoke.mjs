@@ -44,6 +44,26 @@ const tapLogical = async (page, lx, ly) => {
   }, [lx, ly]);
   await page.touchscreen.tap(x, y);
 };
+// Lines of text on the screen that overlap each other, from the boxes of one frame's fillText calls.
+// txt() draws its outline as nine copies around the line: copies of one string that touch make one box.
+const textOverlaps = (page) => page.evaluate(() => {
+  const P = CanvasRenderingContext2D.prototype, orig = P.fillText, boxes = [];
+  P.fillText = function (s, x, y, ...rest) {
+    const m = this.measureText(s);
+    const b = { s, l: x - m.actualBoundingBoxLeft, r: x + m.actualBoundingBoxRight, t: y - m.actualBoundingBoxAscent, b: y + m.actualBoundingBoxDescent };
+    const o = boxes.find((o) => o.s === s && o.l <= b.r && b.l <= o.r && o.t <= b.b && b.t <= o.b);
+    if (o) Object.assign(o, { l: Math.min(o.l, b.l), r: Math.max(o.r, b.r), t: Math.min(o.t, b.t), b: Math.max(o.b, b.b) });
+    else boxes.push(b);
+    return orig.call(this, s, x, y, ...rest);
+  };
+  try { __pz.step(0); } finally { P.fillText = orig; }
+  const list = boxes, hits = [];
+  for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+    const a = list[i], c = list[j];
+    if (a.l < c.r && c.l < a.r && a.t < c.b && c.t < a.b) hits.push(`«${a.s}» / «${c.s}»`);
+  }
+  return hits;
+});
 const ready = (page) => page.waitForFunction(() => window.__pz && __pz.st(), null, { timeout: 10000 });
 const RUN_FIELDS = ['score', 'lives', 'room', 'roomCount', 'broken'];
 const pickRun = (r) => r && Object.fromEntries(RUN_FIELDS.map((k) => [k, r[k]]));
@@ -66,6 +86,20 @@ try {
   await page.goto(url, { waitUntil: 'load' });
   await ready(page);
   check(await page.evaluate(() => __pz.st()) === 'title', `title screen at 375×812 in ${Date.now() - t0} ms`);
+  const overlap0 = await textOverlaps(page);
+  check(!overlap0.length, `title: no lines of text overlap${overlap0.length ? ': ' + overlap0.join(', ') : ''}`);
+
+  // A save with fish as text and a broken skill (an edited or damaged save): fish stay a number, so a payout adds
+  // to them instead of gluing digits on ("7" + 4 = "74"), and the difficulty doesn't turn NaN.
+  await page.evaluate(() => localStorage.setItem('pyrizhok_save', JSON.stringify({ v: 1, fish: '7', skill: 'x', owned: ['head:bow'], tut: 1 })));
+  await page.reload({ waitUntil: 'load' });
+  await ready(page);
+  const odd = await page.evaluate(() => { const s = __pz.SAVE(); return { fish: s.fish, skill: s.skill }; });
+  await page.evaluate(() => localStorage.setItem('pyrizhok_save', JSON.stringify({ v: 1, fish: null, owned: [] })));
+  await page.reload({ waitUntil: 'load' });
+  await ready(page);
+  const nul = await page.evaluate(() => __pz.SAVE().fish);
+  check(odd.fish === 7 && odd.skill === 0.4 && nul === 0, `fish stored as text or null load as a number (${JSON.stringify(odd.fish)}, ${JSON.stringify(nul)}), a broken skill falls back (${odd.skill})`);
 
   // An old save from before `v` existed, with the tutorial already seen.
   await page.evaluate(() => localStorage.setItem('pyrizhok_save', JSON.stringify({ fish: 12, coat: 'ginger', owned: ['head:bow'], tut: 1 })));
@@ -97,6 +131,9 @@ try {
     await ready(page);
     const after = pickRun(await page.evaluate(() => __pz.run()));
     check(JSON.stringify(before) === JSON.stringify(after), `run survives a reload ${JSON.stringify(after)}`);
+    // The title with a saved run adds the run's score and level line above ПРОДОВЖИТИ: it must not sit on the hints.
+    const overlap = await textOverlaps(page);
+    check(!overlap.length, `title with a saved run: no lines of text overlap${overlap.length ? ': ' + overlap.join(', ') : ''}`);
     await page.evaluate(() => __pz.resume());
     check(await page.evaluate(() => __pz.st() === 'play' && __pz.G().score) === before.score, 'the saved run resumes with the same score');
   } else {

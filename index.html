@@ -292,7 +292,10 @@ let SAVE={v:1,fish:0,coat:'ginger',eyes:'green',head:'none',neck:'none',owned:[]
 // pyrizhok_save format: when a field changes shape, bump v and add a step here; never drop a player's fish or wardrobe.
 function migrate(s){
   if(!s.v)s.v=1; // unversioned saves (before v1) already have the v1 fields
-  if(!Array.isArray(s.owned))delete s.owned; if(!(s.fish>=0))delete s.fish; // a broken field falls back to the default
+  if(!Array.isArray(s.owned))delete s.owned; // a broken field falls back to the default
+  const f=typeof s.fish==='string'&&s.fish.trim()?+s.fish:s.fish; // "12" is 12 fish: never "12"+4 = "124"
+  if(typeof f==='number'&&f>=0&&f<Infinity)s.fish=Math.floor(f);else delete s.fish; // NaN is stored as null
+  if(!(typeof s.skill==='number'&&s.skill>=0&&s.skill<=1))delete s.skill; // a bad skill would make the difficulty NaN
   return s;}
 try{const s=JSON.parse(localStorage.getItem('pyrizhok_save')||'null');if(s&&typeof s==='object')SAVE=Object.assign(SAVE,migrate(s));}catch(e){}
 function persist(){try{localStorage.setItem('pyrizhok_save',JSON.stringify(SAVE));}catch(e){}}
@@ -1685,10 +1688,11 @@ function render(){
     drawCatUI(G.cat.faceT>0?G.cat.face:(G.cat.blink<0?'blink':'idle'),90,60+bob,2.8);
     BTN.push({x:45,y:70,w:90,h:84,fn:petCat});
     for(const p of uiSparks)drawSpark(p,PR);
-    label('Тапай — кіт штовхає речі зі столу',90,172,6.5,'#6b4a3a');
-    label('Господар дивиться? Замри, будь янголом 😇',90,183,6.2,'#6b4a3a');
-    label('💕 Позуй, коли дивиться, — і він розтане',90,194,6.2,'#a0507a');
-    if(savedRun){button(30,203,120,24,'ПРОДОВЖИТИ ▶','#ff8a5c',resumeRun,9);label('★ '+savedRun.score+' · '+ROOMS[savedRun.room].emoji+' рівень '+(savedRun.level+1),90,198,5.5,'#a0507a');
+    const hy=savedRun?167:172, hs=savedRun?10:11; // a saved run's line goes under the hints, so they move up a little
+    label('Тапай — кіт штовхає речі зі столу',90,hy,6.5,'#6b4a3a');
+    label('Господар дивиться? Замри, будь янголом 😇',90,hy+hs,6.2,'#6b4a3a');
+    label('💕 Позуй, коли дивиться, — і він розтане',90,hy+2*hs,6.2,'#a0507a');
+    if(savedRun){button(30,203,120,24,'ПРОДОВЖИТИ ▶','#ff8a5c',resumeRun,9);label('★ '+savedRun.score+' · '+ROOMS[savedRun.room].emoji+' рівень '+(savedRun.level+1),90,197.5,5.5,'#a0507a');
       button(52,231,76,15,'нова гра','#e8a07a',()=>{clearRun();start();},7);}
     else button(40,206,100,24,'ГРАТИ ▶','#ff8a5c',start,10);
     button(24,251,64,20,'🎀 ГАРДЕРОБ','#b98ad8',openWardrobe,6.5);
