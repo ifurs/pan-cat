@@ -1637,6 +1637,9 @@ function render(){
 
   if(state==='play'){
     const o=g.owner, M=mood();
+    // While paused only the pause screen's own text is drawn: the HUD, hints and the room banner
+    // would show through the 90% overlay and cross «ГРАТИ ДАЛІ» (banner timers are frozen while paused).
+    if(!paused){
     hud();
     if(o.who==='granny'&&o.st==='back'){txt('z',48,90-((T*8)%8),6,'#bfe6ff');txt('Z',53,84-((T*8+4)%8),8,'#bfe6ff');}
     if(o.st==='turn')bubble(o.who==='granny'?'га?':'?',33,92,o.who==='granny'?7:10);
@@ -1663,6 +1666,7 @@ function render(){
       rr(34,137,112,14,7,'#fde6ee');
       label('Господар '+bm.em+' '+bm.name,90,144.5,6.5,'#a0507a');
       ctx.restore();
+    }
     }
     if(paused){
       ctx.fillStyle='rgba(32,20,52,0.9)';ctx.fillRect(OX,OY,LW*S,LH*S);

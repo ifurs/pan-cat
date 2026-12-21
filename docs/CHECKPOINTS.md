@@ -2,6 +2,10 @@
 
 Newest on top.
 
+## 2026-12-21 · Evening pass (branch `claude/evening-1221`)
+
+- Pause screen: pausing in the first 2.6 s of a room drew the room banner and the HUD through the 90% overlay, so «🛋 Вітальня» crossed «ГРАТИ ДАЛІ ▶» and «Господар … » crossed «🏁 ЗАВЕРШИТИ». While paused only the pause screen's text is drawn now (the banner timer was already frozen). New smoke check: no lines of text overlap on the pause screen during the banner (failed before the fix).
+
 ## 2026-12-20 · Overnight polish (branch `claude/overnight-1220`, not committed)
 
 - Title with a saved run: the «★ score · рівень» line sat on top of the «💕 Позуй…» hint. With a saved run the three hints move up 5 px and closer together. New smoke check: no two lines of text overlap on the title, with and without a saved run (it failed before the fix).

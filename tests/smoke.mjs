@@ -114,6 +114,12 @@ try {
   if (play) await tapLogical(page, play.x + play.w / 2, play.y + play.h / 2);
   await page.waitForFunction(() => __pz.st() === 'play', null, { timeout: 3000 }).catch(() => {});
   check(await page.evaluate(() => __pz.st()) === 'play', 'tapping «ГРАТИ» starts a run');
+  // Pausing in the first seconds of a room, while its banner («🛋 Вітальня») is still up: the HUD and the banner
+  // showed through the 90% overlay and the banner crossed «ГРАТИ ДАЛІ ▶». Only the pause screen's text may be drawn.
+  const bannerUp = await page.evaluate(() => { __pz.pause(true); return !!__pz.G().banner; });
+  const overlapPause = await textOverlaps(page);
+  check(bannerUp && !overlapPause.length, `pause during the room banner: no lines of text overlap${overlapPause.length ? ': ' + overlapPause.join(', ') : ''}${bannerUp ? '' : ' (no banner)'}`);
+  await page.evaluate(() => __pz.pause(false));
 
   for (const [x, y] of [[90, 150], [60, 180], [120, 140], [90, 200], [70, 160], [110, 170]]) {
     await tapLogical(page, x, y);
