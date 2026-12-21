@@ -280,7 +280,7 @@ const ROOMS=[
   idle:['олів\'є ще не готове','хто бачив мандарини?','скоро опівніч!','де мій светр з оленями']},
 ];
 const GENERIC=['Гравітація працює ✓','Воно само','Так і було','Наукою доведено','Ньютон пишається','Ой. Ну буває.','Мені не шкода','Це не я','Шедевр','Експеримент успішний'];
-const CAUGHT=['БРИСЬ ЗІ СТОЛУ!','ПИРІЖОК!!!','Я ВСЕ БАЧУ!','А ну злазь!','Ти що робиш?!','Знов ти?!'];
+const CAUGHT=['БРИСЬ ЗІ СТОЛУ!','ПИРІЖКУ!!!','Я ВСЕ БАЧУ!','А ну злазь!','Ти що робиш?!','Знов ти?!'];
 const GRANNY_CAUGHT=['Ой, голодненький!','Котику, на пиріжок!','Бешкетник! Їсти хоче!'];
 const HEARD=['Що там гупнуло?','Пиріжку?..','Хм, підозріло…'];
 const RANKS=[[50,'Сором\'язливе кошеня'],[150,'Дрібний шкідник'],[300,'Майстер хаосу'],[600,'Агент гравітації'],[1000,'Ісаак Ньютон у шубі'],[1800,'Кошмар Нової пошти'],[1e9,'Абсолютне зло 😼']];
@@ -1808,7 +1808,7 @@ function loop(now){
 }
 requestAnimationFrame(loop);
 // Offline and "Add to Home Screen": sw.js caches this page. Only over http(s); file:// and sandboxed copies skip it.
-if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))addEventListener('load',()=>{try{navigator.serviceWorker.register('sw.js').catch(()=>{});}catch(e){}}); // a sandboxed frame throws on access
 })();
 </script>
 </body>

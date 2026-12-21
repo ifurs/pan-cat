@@ -28,13 +28,13 @@ class FakeCache {
     for (const [u, res] of this.entries) if (this.key(u, o.ignoreSearch) === want) return res;
   }
 }
-function loadWorker(names, online) {
+function loadWorker(names, online, answer) {
   const store = new Map(names.map((k) => [k, new FakeCache()]));
   const on = {};
   const self = { addEventListener: (t, fn) => { on[t] = fn; }, clients: { claim: async () => {} }, skipWaiting: async () => {}, location: new URL(SW_URL) };
   const caches = { keys: async () => [...store.keys()], delete: async (k) => store.delete(k), open: async (k) => { if (!store.has(k)) store.set(k, new FakeCache()); return store.get(k); } };
-  const fetch = async (req) => { if (!online) throw new Error('offline'); return { ok: true, body: new URL(req.url).pathname, clone() { return this; } }; };
-  vm.runInNewContext(src, { self, caches, URL, Request: FakeRequest, Response: class { constructor(b, i) { this.body = b; this.status = i && i.status; } }, fetch });
+  const fetch = async (req) => { if (answer) return answer(req); if (!online) throw new Error('offline'); return { ok: true, status: 200, body: new URL(req.url).pathname, clone() { return this; } }; };
+  vm.runInNewContext(src, { self, caches, URL, Request: FakeRequest, Response: class { constructor(b, i) { this.body = b; this.status = i && i.status; } }, fetch, setTimeout: (fn, ms, v) => setTimeout(fn, ms / 100, v) });
   return { store, on };
 }
 const lifecycle = async (w, type) => { let p; w.on[type]({ waitUntil: (x) => { p = x; } }); await p; };
@@ -76,6 +76,21 @@ const request = async (w, url, init) => {
   check(a && a.body === '/pan-cat/index.html' && b && b.body === '/pan-cat/index.html', 'offline, ./?from=home and ./index.html get the cached game');
   const miss = await request(off, './nothing.txt');
   check(miss && miss.status === 503, 'offline, an uncached file gets a 503 instead of a network error');
+}
+// A server error or a connection that never answers opens the saved copy; without a copy the server's answer is shown.
+{
+  const saved = loadWorker([], true);
+  await lifecycle(saved, 'install');
+  const down = async () => ({ ok: false, status: 503, body: 'server error', clone() { return this; } });
+  const err = loadWorker([], true, down); err.store.set(own, saved.store.get(own));
+  const a = await request(err, './', { mode: 'navigate' });
+  check(a && a.body === '/pan-cat/', 'a 503 from the server opens the saved game');
+  const b = await request(loadWorker([], true, down), './', { mode: 'navigate' });
+  check(b && b.body === 'server error', "with no saved copy the server's own error is shown");
+  const hang = loadWorker([], true, () => new Promise(() => {})); hang.store.set(own, saved.store.get(own));
+  let res; hang.on.fetch({ request: new FakeRequest('./', { mode: 'navigate' }), respondWith: (p) => { res = p; }, waitUntil: () => {} });
+  const c = await Promise.race([res, new Promise((r) => setTimeout(r, 1000, null))]);
+  check(c && c.body === '/pan-cat/', 'a connection that never answers opens the saved game');
 }
 // Every file the worker pre-caches exists and is published.
 {
