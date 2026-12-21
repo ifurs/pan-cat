@@ -16,7 +16,7 @@ import { chromium } from 'playwright-core';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ROOT = path.resolve(REPO, process.env.SITE_DIR || '.');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.png': 'image/png', '.mp3': 'audio/mpeg', '.woff2': 'font/woff2', '.ico': 'image/x-icon' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.png': 'image/png', '.mp3': 'audio/mpeg', '.woff2': 'font/woff2', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
 const server = http.createServer((req, res) => {
   let rel = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (rel.endsWith('/')) rel += 'index.html';
@@ -260,6 +260,27 @@ try {
   const kept = await page.evaluate(() => ({ st: __pz.st(), run: JSON.parse(localStorage.getItem('pyrizhok_run') || 'null') }));
   check(lost && kept.st === 'over' && kept.run && kept.run.score === 46 && kept.run.broken === 3, `tab 1's defeat animation ends without deleting tab 2's new checkpoint (${kept.run ? 'score ' + kept.run.score : 'gone'})`);
   await page2.close();
+
+  // Installable and offline: the service worker takes control after the first visit, and the second visit works
+  // with no network (airplane mode). A fresh context, so the tabs above stay as they were.
+  const ctx3 = await browser.newContext({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+  const page3 = await ctx3.newPage();
+  watch(page3, '(offline tab) ');
+  await page3.goto(url, { waitUntil: 'load' });
+  const sw = await page3.evaluate(async () => {
+    const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((ok) => setTimeout(ok, 8000))]);
+    if (!navigator.serviceWorker.controller) await new Promise((ok) => { navigator.serviceWorker.addEventListener('controllerchange', ok); setTimeout(ok, 5000); });
+    const m = await fetch(document.querySelector('link[rel=manifest]').href).then((r) => r.json());
+    return { scope: reg && reg.scope, controlled: !!navigator.serviceWorker.controller, manifest: m.short_name };
+  });
+  check(sw.controlled && sw.scope === url && sw.manifest === 'Пиріжок', `service worker controls the page (scope ${sw.scope}), manifest «${sw.manifest}»`);
+  await ctx3.setOffline(true);
+  const errs = errors.length;
+  await page3.reload({ waitUntil: 'load' }).catch((e) => errors.push('(offline tab) reload: ' + e.message.split('\n')[0]));
+  const offline = await ready(page3).then(() => page3.evaluate(() => __pz.st())).catch(() => null);
+  check(offline === 'title', `offline, a second visit opens the game (${offline || 'no game'})`);
+  check(errors.length === errs, 'offline: no console errors or failed requests');
+  await ctx3.close();
 
   check(!errors.length, 'no console errors, page errors or failed requests');
   for (const e of [...new Set(errors)].slice(0, 10)) console.log('    ' + e.slice(0, 300));

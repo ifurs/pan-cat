@@ -7,8 +7,9 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-// index.html embeds the sounds and fonts; the credit and OFL files travel with it.
-export const SHIP = ['index.html', 'LICENSE', 'audio/CREDITS.txt', 'fonts/CREDITS.txt', 'fonts/OFL-PressStart2P.txt', 'fonts/OFL-Tiny5.txt'];
+// index.html embeds the sounds and fonts; sw.js, the manifest and icons/ make it installable and offline;
+// the credit and OFL files travel with it.
+export const SHIP = ['index.html', 'sw.js', 'manifest.webmanifest', 'icons', 'LICENSE', 'audio/CREDITS.txt', 'fonts/CREDITS.txt', 'fonts/OFL-PressStart2P.txt', 'fonts/OFL-Tiny5.txt'];
 
 export function buildSite(out = join(root, '_site')) {
   out = resolve(out);
@@ -16,7 +17,7 @@ export function buildSite(out = join(root, '_site')) {
   rmSync(out, { recursive: true, force: true });
   for (const f of SHIP) {
     mkdirSync(dirname(join(out, f)), { recursive: true });
-    cpSync(join(root, f), join(out, f));
+    cpSync(join(root, f), join(out, f), { recursive: true });
   }
   const count = (d) => readdirSync(d).reduce((n, f) => n + (statSync(join(d, f)).isDirectory() ? count(join(d, f)) : 1), 0);
   return { out, files: count(out) };

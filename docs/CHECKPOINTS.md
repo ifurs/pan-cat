@@ -5,6 +5,8 @@ Newest on top.
 ## 2026-12-21 · Evening pass (branch `claude/evening-1221`)
 
 - Pause screen: pausing in the first 2.6 s of a room drew the room banner and the HUD through the 90% overlay, so «🛋 Вітальня» crossed «ГРАТИ ДАЛІ ▶» and «Господар … » crossed «🏁 ЗАВЕРШИТИ». While paused only the pause screen's text is drawn now (the banner timer was already frozen). New smoke check: no lines of text overlap on the pause screen during the banner (failed before the fix).
+- Installable and offline (IDEAS 1): `manifest.webmanifest` («Пиріжок», portrait, standalone), five PNG icons in `icons/` from the game's cat sprite (one maskable), and `sw.js` (network first, cached copy offline, cache `pan-cat-v1`). It answers only requests under its own folder and deletes only `pan-cat-…` caches, since other games share the origin. `SHIP` publishes the three; `build-site.mjs` now copies folders. New `tests/sw.test.mjs` (9 checks; the folder and cache-prefix checks fail without those guards) and two smoke checks: the worker controls the page, and a second visit offline opens the title (both failed without the worker).
+- Check: `npm test` → all sw checks and all smoke checks passed; `SITE_DIR=_site` smoke on a fresh build → passed. Not checked: "Add to Home Screen" on a real phone, the arcade build (its own tests), GitHub Pages.
 
 ## 2026-12-20 · Overnight polish (branch `claude/overnight-1220`, not committed)
 

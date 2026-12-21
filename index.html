@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Пиріжок проти гравітації</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/favicon-64.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#1a1028">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Пиріжок">
 <meta name="description" content="Пиріжок — піксельний котик, що скидає речі зі столу, поки господар не дивиться.">
 <meta property="og:title" content="Пиріжок проти гравітації">
 <meta property="og:description" content="Скидай речі зі столу, поки господар не дивиться. Позуй, щоб він розтанув 💕">
@@ -1801,6 +1807,8 @@ function loop(now){
   render(); requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
+// Offline and "Add to Home Screen": sw.js caches this page. Only over http(s); file:// and sandboxed copies skip it.
+if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 })();
 </script>
 </body>
