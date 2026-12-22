@@ -39,7 +39,7 @@ Codex reviewed `6b008c4..28f428b` (static review; its sandbox could not run the 
 
 - L1: Switch Settings → Pages → Source to "GitHub Actions" so `dev/` stops being public (held for Ivan).
 - L2: More rooms and owner types; wardrobe items for the new rooms.
-- L3: Daily challenge seed.
+- L3: Daily challenge seed. Done 2026-12-22 as the room of the day (`docs/DAILY.md`).
 
 ## Decisions
 

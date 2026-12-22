@@ -462,15 +462,96 @@ const flakes=Array.from({length:28},()=>({x:rand(113,165),y:rand(31,93),v:rand(5
 let BTN=[], uiSparks=[], toast=null, WP={}, paused=false, helpPage=0, helpFrom='title';
 /* run autosave: closing the tab keeps the run; it is resumed from the title screen */
 const RUN_KEYS=['score','lives','bored','combo','broken','room','level','roomCount','skill','charm','meltRoom','stats','mood','roomLoss','t','lastEv','treatCD'];
-function saveRun(){ if(state!=='play'||!G||G.ending>0||G.lives<=0)return; const r={v:1,at:Date.now()};
+function saveRun(){ if(state!=='play'||!G||G.daily||G.ending>0||G.lives<=0)return; const r={v:1,at:Date.now()};
   for(const k of RUN_KEYS)r[k]=G[k]; try{localStorage.setItem('pyrizhok_run',JSON.stringify(r));}catch(e){} savedRun=r; }
 function loadRun(){try{const r=JSON.parse(localStorage.getItem('pyrizhok_run')||'null');return r&&r.v===1&&r.lives>0&&r.room>=0&&r.room<ROOMS.length?r:null;}catch(e){return null;}}
 function clearRun(){savedRun=null;try{localStorage.removeItem('pyrizhok_run');}catch(e){}}
 let savedRun=loadRun();
+/* ================= ROOM OF THE DAY =================
+   One room per UTC date, the same for everyone (docs/DAILY.md). Every draw that matters is named and numbered
+   (day.u(date,'fake',3)), never taken from a shared stream, so what the player does cannot shift a later draw. */
+const GRAVS=[ // k: gravity against the ordinary game's; items: how much pushing fits into one room
+ {id:'moon',k:0.45,em:'🌙',name:'Місяць',sub:'Штовхнув — і полетіло. Повільно'},
+ {id:'mars',k:0.7,em:'🔴',name:'Марс',sub:'Речі ковзають далі'},
+ {id:'earth',k:1,em:'🌍',name:'Земля',sub:'Гравітація звична. Кіт — ні'},
+ {id:'jupiter',k:1.5,em:'🪐',name:'Юпітер',sub:'Важко зрушити, швидко падає'},
+];
+const day=(()=>{
+  // text → 0..1: FNV-1a with a final mix, integers only, so every browser gets the same number
+  const u=(...k)=>{let h=2166136261;for(const ch of k.join('|')){h^=ch.charCodeAt(0);h=Math.imul(h,16777619);}
+    h^=h>>>16;h=Math.imul(h,2246822507);h^=h>>>13;h=Math.imul(h,3266489909);h^=h>>>16;return (h>>>0)/4294967296;};
+  const key=at=>new Date(at===undefined?Date.now():at).toISOString().slice(0,10);
+  const shuffled=(list,...k)=>{const l=list.slice();for(let i=l.length-1;i>0;i--){const j=Math.floor(u(...k,i)*(i+1));[l[i],l[j]]=[l[j],l[i]];}return l;};
+  // scenes, gravities and moods are dealt like shuffled decks, so none comes up too often
+  const deal=(list,name,n)=>shuffled(list,name,Math.floor(n/list.length))[n%list.length];
+  /* seconds a careful player needs for one thing: pushes at 5 a second, the fall, the pause before the next */
+  const work=(it,k)=>Math.ceil((TABLE_EDGE-46-it.img.width/2)*it.mass*5*k/110)/5+0.45/Math.sqrt(k)+(it.beh==='float'?3:it.beh==='bounce'?1.5:0)+1.2;
+  function make(date){
+    const n=Math.round(Date.parse(date+'T00:00:00Z')/864e5), rm=deal(ROOMS,'scene',n), gr=deal(GRAVS,'gravity',n), md=deal(Object.keys(MOODS),'mood',n);
+    const own=rm.items, guests=shuffled([...new Set(ROOMS.flatMap(r=>r.items))].filter(id=>!own.includes(id)),date,'guests').slice(0,2);
+    const at=shuffled([1,2,3,4,5,6,7],date,'guests at').slice(0,2); // where the two guests from other scenes come in
+    const target=22+u(date,'length')*9, items=[]; let t=0,deck=[];
+    while(items.length<11&&(t<target||items.length<8)){
+      let id=guests[at.indexOf(items.length)];
+      if(!id){if(!deck.length)deck=shuffled(own,date,'things',items.length);
+        id=deck.pop();if(id===items[items.length-1]){deck.unshift(id);id=deck.pop();}} // never the same thing twice in a row
+      items.push(id); t+=work(IT[id],gr.k);
+    }
+    if(u(date,'valer')<0.3)items.splice(2+Math.floor(u(date,'valer','at')*(items.length-4)),0,'valer'); // the chaos bottle comes on top, it makes the rest easier
+    return {date,room:rm.id,grav:gr.id,mood:md,diff:+(0.2+u(date,'diff')*0.3).toFixed(3),items};
+  }
+  const better=(x,y)=>!y||(x.done!==y.done?x.done:x.done?x.ms<y.ms:x.broken>y.broken);
+  const num=(v,a,b)=>typeof v==='number'&&v>=a&&v<=b;
+  function best(){ // today's own best, or null; anything damaged or from another day counts as none
+    try{const r=JSON.parse(localStorage.getItem('pyrizhok_daily')||'null'),b=r&&r.v===1&&r.date===key()&&r.best;
+      return b&&typeof b.done==='boolean'&&num(b.of,1,99)&&num(b.broken,0,b.of)&&num(b.ms,0,1e8)&&num(b.lives,0,3)?b:null;}catch(e){return mem&&mem.date===key()?mem.best:null;}}
+  let mem=null; // only for a browser that blocks storage
+  function keep(date,r){ // a room begun before midnight must not become the new day's best, and nothing broken is no result
+    if(date!==key()||!r.broken||!better(r,best()))return false;
+    mem={v:1,date,best:r};try{localStorage.setItem('pyrizhok_daily',JSON.stringify(mem));}catch(e){}return true;}
+  return {u,key,make,best,keep};
+})();
+let dayCard=null, dayBest=null, dayRes=null, shareArmed=false;
+/* a draw that matters to the play: numbered in the room of the day, plain Math.random() in the ordinary game */
+const draw=(name,n)=>G.daily?day.u(G.daily.date,name,n):Math.random();
+const drawIn=(name,n,x,y)=>x+draw(name,n)*(y-x);
+/* the owner's n-th turn is a bluff; in the room of the day never two in a row, or tapping without looking could win */
+const bluffs=(n,p)=>draw('fake',n)<p&&!(G.daily&&draw('fake',n-1)<p);
+const grav=()=>G.daily?G.daily.k:1;
+const roomLen=()=>G.daily?G.daily.items.length:ROOM_LEN;
+const clockTxt=ms=>{const t=Math.floor(ms/100);return Math.floor(t/600)+':'+String(Math.floor(t/10)%60).padStart(2,'0')+'.'+t%10;};
+const dateTxt=d=>d.split('-').reverse().join('.');
+const gravOf=d=>GRAVS.find(x=>x.id===d.grav);
+function openDaily(){paused=false;dayCard=day.make(day.key());dayBest=day.best();reset();G.room=ROOMS.findIndex(r=>r.id===dayCard.room);debris=[];props=[];toast=null;state='daily';sfx.click();}
+/* the card and the result start only the room they show: past midnight UTC they lead to the new day's card */
+const playShown=date=>date===day.key()?startDaily():openDaily();
+let dayHelp=false; // the room's own help, once; the ordinary tutorial and its mark in the save are left alone
+function knowsDaily(){if(SAVE.tut||dayHelp)return true;try{return !!localStorage.getItem('pyrizhok_daily');}catch(e){return false;}}
+function startDaily(date){if(!knowsDaily())return openHelp('daily');
+  const d=day.make(typeof date==='string'?date:day.key());reset();debris=[];props=[];state='play';paused=false;toast=null;meow();
+  G.daily={...d,k:gravOf(d).k,ms:0};G.room=ROOMS.findIndex(r=>r.id===d.room);G.mood=d.mood;G.hint=0;
+  G.banner={t:2.6,title:room().emoji+' '+room().name,sub:gravOf(d).em+' '+gravOf(d).name+' · речей: '+d.items.length,lvl:0,mood:G.mood};G.owner.t=4;}
+function endDaily(){const g=G,d=g.daily,of=d.items.length;state='dayend';overT=0;paused=false;g.ending=0;toast=null;
+  dayRes={date:d.date,room:d.room,grav:d.grav,done:g.broken>=of&&g.lives>0,broken:Math.min(g.broken,of),of,ms:Math.round(d.ms),lives:Math.max(0,g.lives)};
+  const {done,broken,ms,lives}=dayRes;dayRes.record=day.keep(d.date,{done,broken,of,ms,lives});dayBest=day.best();
+  g.cat.face=done?'happy':'sad';g.cat.faceT=2;if(done)sfx.party();}
+/* the public address of the copy being played; anything else (a local file, a preview) names the main one */
+const gameUrl=()=>location.protocol==='https:'&&/(^|\.)(github\.io|kadryk\.app)$/.test(location.hostname)?location.origin+location.pathname:'https://ifurs.github.io/pan-cat/';
+function shareText(){const r=dayRes,rm=ROOMS.find(x=>x.id===r.room),gr=gravOf(r);
+  return 'Пиріжок проти гравітації · кімната дня '+dateTxt(r.date)+'\n'+rm.emoji+' '+rm.name+' · '+gr.em+' '+gr.name+'\n'
+    +(r.done?'🐾 '+r.broken+'/'+r.of+' за '+clockTxt(r.ms)+' · '+'❤'.repeat(r.lives)+'🤍'.repeat(3-r.lives):'🙀 '+r.broken+'/'+r.of+', далі балкон')+'\n'+gameUrl();}
+function copyText(s){ // for browsers without the clipboard API or with it blocked
+  const e=document.createElement('textarea');e.value=s;e.style.cssText='position:fixed;top:0;left:0;opacity:0';document.body.appendChild(e);e.select();
+  let ok=false;try{ok=document.execCommand('copy');}catch(_){}e.remove();return ok;}
+async function shareDay(){
+  if(!dayRes)return; const text=shareText(), said=ok=>{toast={t:2,s:ok?'Скопійовано ✓':'Не вдалося скопіювати'};ok?sfx.click():sfx.nope();};
+  if(navigator.share){try{await navigator.share({text});return;}catch(e){if(e&&e.name==='AbortError')return;}} // closed by the player: nothing to say
+  try{await navigator.clipboard.writeText(text);said(true);}catch(e){said(copyText(text));}
+}
 function reset(){
   G={score:0,lives:3,bored:0,combo:1,lastBreak:-9,t:0,item:null,spawnT:0.4,broken:0,ending:0,hint:4,
      room:0,level:0,roomCount:0,banner:null,ev:null,evT:rand(11,15),lastEv:'',forceNext:null,lastItem:'',
-     hype:0,beatT:0,beat:0,skill:SAVE.skill,charm:0,meltIn:0,meltRoom:0,pose:null,poseCD:0,lastPose:'',melt:0,charmHint:0,
+     turns:0,hype:0,beatT:0,beat:0,skill:SAVE.skill,charm:0,meltIn:0,meltRoom:0,pose:null,poseCD:0,lastPose:'',melt:0,charmHint:0,
      stats:{poses:0,seen:0,perfect:0,wasted:0,melts:0},mood:'calm',roomLoss:0,treatCD:3,fishGain:0,
      cat:{x:24,swipe:0,face:'idle',faceT:0,blink:2,jy:0,jv:0,ex:0,ey:0,squash:0},
      owner:{who:'owner',st:'back',t:3,fake:false,clean:true,say:'',sayT:0,lookPoses:0},
@@ -488,21 +569,22 @@ function resumeRun(){const r=savedRun=readRun();if(!r)return start();
   G.banner={t:2.6,title:room().emoji+' '+room().name,sub:'Продовжуємо з того самого місця',lvl:G.level+1,mood:G.mood};G.owner.st='back';G.owner.t=4;}
 /* pays the run into the main save and retires the run checkpoint. Runs when the last life is lost (so a reload
    during the defeat animation cannot resurrect the run or skip the fish) and again at finishRun; it pays only the difference */
-function payout(g){const gain=Math.floor(g.score/15)+g.broken; SAVE.fish+=gain-(g.paid||0); g.paid=gain; g.fishGain=gain;
+function payout(g){if(g.daily)return; // the room of the day pays nothing and leaves the ordinary save, run and record alone
+  const gain=Math.floor(g.score/15)+g.broken; SAVE.fish+=gain-(g.paid||0); g.paid=gain; g.fishGain=gain;
   if(!g.skillSaved){SAVE.skill=SAVE.skill*0.4+g.skill*0.6;g.skillSaved=1;} persist();
   if(g.score>best){best=g.score;newBest=true;try{localStorage.setItem('pyrizhok_best',best);}catch(e){}}
   if(!g.retired){g.retired=1;clearRun();}} // only once: a later payout must not delete a run another tab saved since
-function finishRun(quit){const g=G;state='over';overT=0;paused=false;g.quit=!!quit;g.ending=0;
+function finishRun(quit){if(G.daily)return endDaily();const g=G;state='over';overT=0;paused=false;g.quit=!!quit;g.ending=0;
   payout(g); if(quit){g.cat.face='happy';g.cat.faceT=1.5;sfx.party();}}
 function setPause(on){if(state!=='play'||G.ending>0)return;paused=on;if(on)saveRun();sfx.click();music();}
-function openHelp(from){helpFrom=from;helpPage=0;state='help';}
-function closeHelp(){if(helpFrom==='start'){SAVE.tut=1;persist();start();}else if(helpFrom==='pause'){state='play';paused=true;}else state='title';}
+function openHelp(from){helpFrom=from;helpList=from==='daily'||(from==='pause'&&G.daily)?DAY_HELP:HELP;helpPage=0;state='help';}
+function closeHelp(){if(helpFrom==='start'){SAVE.tut=1;persist();start();}else if(helpFrom==='daily'){dayHelp=true;startDaily();}else if(helpFrom==='pause'){state='play';paused=true;}else state='title';}
 function say(txt,d){G.owner.say=txt;G.owner.sayT=d||1.4;}
 function float(txt,x,y,col,size,life){x=Math.max(32,Math.min(148,x));G.floats.push({txt,x,y,col:col||'#fff',size:size||8,t:0,life:life||1.1});}
 function sparkle(list,x,y,n,k){for(let i=0;i<n;i++)list.push({x:x+rand(-7,7),y:y+rand(-3,3),vx:rand(-10,10),vy:rand(-34,-14),t:0,life:rand(0.9,1.5),k:k||'heart'});}
 /* adaptive difficulty: level + score + a hidden skill estimate that follows how you play */
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-const diffNow=()=>clamp(0.04+G.level*0.09+G.score/4000+(G.skill-0.4)*0.5-(G.lives===1?0.12:0),0,1);
+const diffNow=()=>G.daily?G.daily.diff:clamp(0.04+G.level*0.09+G.score/4000+(G.skill-0.4)*0.5-(G.lives===1?0.12:0),0,1);
 function adjSkill(d){G.skill=clamp(G.skill+d,0,1);}
 const mood=()=>MOODS[G.mood]||MOODS.calm;
 function pickMood(){
@@ -512,10 +594,11 @@ function pickMood(){
   let tot=0;for(const k in w){w[k]=Math.max(0.05,w[k]);tot+=w[k];}
   let r=Math.random()*tot;for(const k in w){r-=w[k];if(r<=0)return k;}return 'calm';
 }
-function backTime(){return Math.max(0.9,(rand(1.6,4)-diffNow()*1.2)*mood().back);}
+function backTime(){return Math.max(0.9,(drawIn('back',G.turns,1.6,4)-diffNow()*1.2)*mood().back);}
 const room=()=>ROOMS[G.room];
 
 function pickItem(){
+  if(G.daily)return IT[G.daily.items[G.roomCount]];
   if(G.forceNext){const id=G.forceNext;G.forceNext=null;return IT[id];}
   G.treatCD--;
   if(G.lives<3&&G.treatCD<=0&&Math.random()<0.12+(G.lives===1?0.2:0)+(G.skill<0.3?0.08:0)){G.treatCD=5;return IT.treat;}
@@ -605,6 +688,7 @@ function caught(){
   }
   o.st='angry';o.t=1.5;o.clean=false;
   say(pick(CAUGHT),1.5); g.cat.face='sad'; g.cat.faceT=1.6; g.cat.x-=6; g.shake=0.4; adjSkill(-0.1); g.roomLoss++;
+  if(g.daily&&g.item&&g.item.st==='table'){g.item.x=46;g.item.vx=0;} // he puts the thing back: tapping without looking gets nowhere
   sfx.caught(); later(()=>meow('sad'),300);
   float('−1 ❤',g.cat.x+10,TABLE_Y-30,'#ff5c5c',10);
   loseLife();
@@ -622,7 +706,7 @@ function charm(){
   const g=G,o=g.owner,c=g.cat,ev=g.ev;
   if(state!=='play'||g.ending>0||g.banner||g.pose||g.poseCD>0||g.melt>0)return;
   if(ev&&(ev.type==='laser'||(ev.type==='box'&&ev.inBox>0)))return;
-  const P=pick(POSES.filter(p=>p.id!==g.lastPose));
+  const can=POSES.filter(p=>p.id!==g.lastPose), P=can[Math.floor(draw('pose',g.stats.poses)*can.length)];
   g.lastPose=P.id; g.pose={k:P.id,t:P.d,d:P.d,v:P.v,name:P.name,early:o.st==='turn',scored:false};
   g.poseCD=P.d+0.3; g.stats.poses++; c.squash=0.12; g.charmHint=0;
   sfx.purr(); if(P.id==='roll'||P.id==='flop')later(()=>meow(),140); else if(P.id!=='blink')later(()=>sfx.trill(),120);
@@ -653,7 +737,7 @@ function melt(){
   const g=G,o=g.owner; g.charm=0; g.stats.melts++; g.meltRoom++;
   if(o.who==='granny'){g.score+=25;g.bored=0;float('👵 Бабуся розчулилась: +25, нудьга = 0',90,140,'#ffb3c1',8,1.8);sfx.nom();return;}
   g.melt=4; o.st='back'; o.t=4.4; o.fake=false;
-  say('Це треба сфоткати! 📸',1.6); float('🥰 ГОСПОДАР РОЗТАНУВ! БАЛИ ×2',90,140,'#ff8fc8',9,1.8); sfx.fanfare(); later(()=>sfx.trill(),300);
+  say('Це треба сфоткати! 📸',1.6); float(g.daily?'🥰 РОЗТАНУВ! ШТОВХАЙ!':'🥰 ГОСПОДАР РОЗТАНУВ! БАЛИ ×2',90,140,'#ff8fc8',9,1.8); sfx.fanfare(); later(()=>sfx.trill(),300);
 }
 /* Space/Enter in a run: keyboard players cannot point, so an event that wants a tap on a spot gets it
    (pounce on the laser dot, jump into the landed box); otherwise a plain swipe */
@@ -709,12 +793,13 @@ function award(it,x){
   g.score+=pts; g.broken++; g.bored=Math.max(0,g.bored-45);
   if(g.cat.faceT<=0){g.cat.face='happy';g.cat.faceT=0.45;}
   if(g.combo>=3){adjSkill(0.015);if(Math.random()<0.4)later(()=>meow('excited'),260);}
-  float('+'+pts+(mult>1?' ×'+mult:''),x,FLOOR_Y-18,'#ffe14d',10); later(sfx.point,120);
-  if(g.combo>1)float('КОМБО ×'+g.combo,x-10,FLOOR_Y-32,'#ff7eb6',8);
+  float(g.daily?g.broken+' з '+roomLen():'+'+pts+(mult>1?' ×'+mult:''),x,FLOOR_Y-18,'#ffe14d',10); later(sfx.point,120);
+  if(g.daily&&g.broken>=roomLen()&&g.lives>0&&g.ending<=0){g.ending=1.4;float('УСЕ НА ПІДЛОЗІ! 🐾',90,150,'#ffe14d',11,1.8);sfx.fanfare();}
+  if(g.combo>1&&!g.daily)float('КОМБО ×'+g.combo,x-10,FLOOR_Y-32,'#ff7eb6',8);
   float(Math.random()<0.65?d.line:pick(GENERIC),90,236,'#ffffff',7,1.8);
   if(o.who==='granny'){if(Math.random()<0.5)say(pick(['Ой, щось бахнуло…','Хто там шарудить?','Котику, то ти?']),1.4);}
   else if(o.st==='look')say('Воно що… САМО впало?!',1.6);
-  else if(o.st==='back'&&!(g.ev&&g.ev.type==='blackout')&&(d.who||d.beh==='bong'||Math.random()<0.45)){
+  else if(o.st==='back'&&!(g.ev&&g.ev.type==='blackout')&&(d.who||d.beh==='bong'||draw('noise',g.broken)<0.45)){
     say(d.who||pick(HEARD),1.5); o.t=Math.min(o.t,d.beh==='bong'?0.35:0.8);
   }
 }
@@ -767,7 +852,7 @@ function nextRoom(){
 function update(dt){
   T+=dt;
   for(const f of flakes){f.y+=f.v*dt;f.x+=Math.sin(T+f.v)*dt*3;if(f.y>93){f.y=31;f.x=rand(113,165);}}
-  if(state==='over')overT+=dt;
+  if(state==='over'||state==='dayend')overT+=dt;
   for(let i=uiSparks.length-1;i>=0;i--){const p=uiSparks[i];p.t+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;if(p.t>p.life)uiSparks.splice(i,1);}
   if(toast){toast.t-=dt;if(toast.t<=0)toast=null;}
   if(state!=='play'){const c=G.cat;c.blink-=dt;if(c.blink<-0.12)c.blink=rand(2,4);if(c.faceT>0)c.faceT-=dt;return;}
@@ -780,7 +865,8 @@ function update(dt){
   if(g.banner){g.banner.t-=dt;if(g.banner.t<=0)g.banner=null;}
 
   /* events */
-  if(!g.ev&&!g.banner&&g.ending<=0&&!g.forceNext){
+  if(g.daily&&!g.banner&&g.ending<=0)g.daily.ms+=dt*1000;
+  if(!g.daily&&!g.ev&&!g.banner&&g.ending<=0&&!g.forceNext){
     g.evT-=dt;
     if(g.evT<=0)startEvent(pick(EVENTS.filter(e=>e!==g.lastEv)));
   }
@@ -793,26 +879,26 @@ function update(dt){
   if(!frozen){
     if(o.st==='back'){
       if(o.sayT<=0&&Math.random()<dt*0.06)say(gr?'хррр…':pick(mood().idle&&Math.random()<0.5?mood().idle:room().idle),1.6);
-      if(o.t<=0){o.st='turn';o.t=gr?0.8:Math.max(0.3,(0.9-diff*0.5)*mood().warn);o.fake=Math.random()<(gr?0.35:mood().fake);sfx.hm();}
+      if(o.t<=0){o.st='turn';o.t=gr?0.8:Math.max(0.3,(0.9-diff*0.5)*mood().warn);o.fake=bluffs(++g.turns,gr?0.35:mood().fake);sfx.hm();}
     }else if(o.st==='turn'){
       if(o.t<=0){
-        if(o.fake){o.st='back';o.t=rand(1.2,3)*mood().back;say(gr?'хррр…':'…а, здалося',1.2);if(g.pose&&g.pose.early)g.pose.early=false;}
-        else{o.st='look';o.t=gr?rand(1.4,2.2):(rand(1,1.9)+diff*0.6)*mood().look;o.clean=true;o.lookPoses=0;if(g.pose)scorePose();
+        if(o.fake){o.st='back';o.t=drawIn('back',g.turns,1.2,3)*mood().back;say(gr?'хррр…':'…а, здалося',1.2);if(g.pose&&g.pose.early)g.pose.early=false;}
+        else{o.st='look';o.t=gr?rand(1.4,2.2):(drawIn('look',g.turns,1,1.9)+diff*0.6)*mood().look;o.clean=true;o.lookPoses=0;if(g.pose)scorePose();
           if(g.stats.poses===0&&g.level<2)g.charmHint=2.2;}
       }
     }else if(o.st==='look'){
       if(o.t<=0){
         o.st='back';o.t=gr?rand(2,4.5):backTime();
-        if(o.clean&&g.ending<=0){g.score+=5;float('+5 невинність 😇',c.x+11,TABLE_Y-38,'#bfe6ff',7);sfx.angel();
+        if(o.clean&&g.ending<=0){g.score+=5;float(g.daily?'невинний 😇':'+5 невинність 😇',c.x+11,TABLE_Y-38,'#bfe6ff',7);sfx.angel();
           sparkle(g.sparks,c.x+11,TABLE_Y-24,3,'heart');adjSkill(0.025);}
       }
     }else if(o.st==='angry'){
-      if(o.t<=0){o.st='back';o.t=rand(1.5,3);}
+      if(o.t<=0){o.st='back';o.t=drawIn('back',g.turns,1.5,3);}
     }
   }
 
   /* charm */
-  if(g.melt>0){g.melt-=dt;o.t=Math.max(o.t,0.6);if(g.melt<=0){o.t=rand(0.8,1.6);float('📸 Фотосесію закінчено',90,150,'#fff',7,1.2);}}
+  if(g.melt>0){g.melt-=dt;o.t=Math.max(o.t,0.6);if(g.melt<=0){o.t=drawIn('melt',g.stats.melts,0.8,1.6);float('📸 Фотосесію закінчено',90,150,'#fff',7,1.2);}}
   else if(!g.banner)g.charm=Math.max(0,g.charm-dt*3.5);
   if(g.meltIn>0){g.meltIn-=dt;if(g.meltIn<=0&&g.ending<=0)melt();}
   if(g.poseCD>0)g.poseCD-=dt; if(g.charmHint>0)g.charmHint-=dt;
@@ -846,18 +932,20 @@ function update(dt){
 
   /* item */
   if(!it){
-    if(!g.banner){g.spawnT-=dt;if(g.spawnT<=0&&g.ending<=0&&g.roomCount<ROOM_LEN)spawnItem();}
+    if(!g.banner){g.spawnT-=dt;if(g.spawnT<=0&&g.ending<=0&&g.roomCount<roomLen())spawnItem();}
   }else if(it.st==='drop'){
-    it.vy+=800*dt;it.y+=it.vy*dt;
+    it.vy+=800*grav()*dt;it.y+=it.vy*dt;
     if(it.y>=TABLE_Y-it.h){it.y=TABLE_Y-it.h;if(it.vy>140){it.vy=-it.vy*0.3;sfx.plonk();}else{it.vy=0;it.st='table';}}
   }else if(it.st==='table'){
-    it.x+=it.vx*dt; it.vx*=Math.exp(-5*dt); if(Math.abs(it.vx)<1)it.vx=0;
+    it.x+=it.vx*dt; it.vx*=Math.exp(-5*grav()*dt); if(Math.abs(it.vx)<1)it.vx=0;
     if(it.x+it.w*0.5>TABLE_EDGE){
       if(it.def.beh==='float'){it.st='float';it.vy=-4;}
       else{it.st='fall';it.vr=2+it.vx*0.05;it.vx=Math.max(it.vx*0.5,18);}
     }
   }else if(it.st==='fall'){
-    it.vy+=750*dt;it.x+=it.vx*dt;it.y+=it.vy*dt;it.rot+=it.vr*dt;
+    it.vy+=750*grav()*dt;it.x+=it.vx*dt;
+    if(g.daily&&it.x>LW-it.w){it.x=LW-it.w;it.vx=0;} // a slow fall must not carry a thing past the wall uncounted
+    it.y+=it.vy*dt;it.rot+=it.vr*dt;
     if(it.y+it.h/2>=FLOOR_Y&&it.vy>0)land(it);
     if(g.item===it&&it.x>LW+20)removeItem();
   }else if(it.st==='roll'){
@@ -869,11 +957,11 @@ function update(dt){
   }
 
   /* room change */
-  if(!g.item&&g.roomCount>=ROOM_LEN&&!g.banner&&g.ending<=0&&!inBox)nextRoom();
+  if(!g.daily&&!g.item&&g.roomCount>=ROOM_LEN&&!g.banner&&g.ending<=0&&!inBox)nextRoom();
 
   /* particles */
   for(let i=g.particles.length-1;i>=0;i--){
-    const p=g.particles[i]; p.vy+=520*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;
+    const p=g.particles[i]; p.vy+=520*grav()*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;
     const gy=FLOOR_Y+p.gy;
     if(p.y>=gy&&p.vy>0){
       if(p.b<1){p.b++;p.vy*=-0.35;p.vx*=0.5;p.y=gy;}
@@ -1516,12 +1604,12 @@ function heartPx(x,y,full){
   if(full)PR(x+1,y+1,1,1,'#ffc2d4');
 }
 function pawPx(x,y,col){PR(x+1,y,1,1,col);PR(x+3,y,1,1,col);PR(x,y+1,1,1,col);PR(x+4,y+1,1,1,col);PR(x+1,y+2,3,2,col);PR(x+2,y+4,1,1,col);}
-function button(x,y,w,h,s,col,fn,size){
+function button(x,y,w,h,s,col,fn,size,id){
   rr(x,y+2,w,h,6,'rgba(43,29,20,0.35)');
   rr(x,y,w,h,6,col,K);
   rr(x+2,y+1.5,w-4,h*0.35,4,'rgba(255,255,255,0.25)');
   txt(s,x+w/2,y+h/2+0.5,size||9,'#fff');
-  BTN.push({x,y,w,h,fn});
+  BTN.push({x,y,w,h,fn,id});
 }
 function lighting(){
   if(state==='play'&&G.ev&&G.ev.type==='blackout')return;
@@ -1544,15 +1632,16 @@ function lighting(){
 function hud(){
   const g=G;
   rr(3,3,174,26,7,'rgba(255,247,238,0.94)',K);
-  label('★',7,11.5,8,'#ef7a2e','left');txt(String(g.score),16,11.5,14,'#ffa64d','left',1,true);
-  label(room().emoji+' '+room().name,96,10.5,6,'#7a4f3a','center');
+  if(g.daily){const gr=gravOf(g.daily);txt(clockTxt(g.daily.ms),7,11.5,11,'#ffa64d','left',1,true);label(gr.em+' '+gr.name,96,10.5,6,'#7a4f3a','center');}
+  else{label('★',7,11.5,8,'#ef7a2e','left');txt(String(g.score),16,11.5,14,'#ffa64d','left',1,true);
+  label(room().emoji+' '+room().name,96,10.5,6,'#7a4f3a','center');}
   for(let i=0;i<3;i++)heartPx(150+i*9,7,i<g.lives);
   label('нудьга',8,21.5,5.5,'#a07a66','left');
   rr(31,18.5,86,6,3,'#f0dccb');
   const b=Math.min(1,g.bored/100);
   if(b>0.02)rr(31,18.5,86*b,6,3,g.bored>75?(Math.floor(T*8)%2?'#ff6b6b':'#ffb347'):g.bored>45?'#ffc65c':'#8edc9a');
   rr(31,18.5,86,6,3,null,'rgba(43,29,20,0.5)',0.6);
-  for(let i=0;i<ROOM_LEN;i++)pawPx(123+i*7.7,17.5,i<g.roomCount?'#ef7a2e':'#e8d3c8');
+  const n=roomLen();for(let i=0;i<n;i++)pawPx(n>ROOM_LEN?120+i*(51/(n-1)):123+i*7.7,17.5,i<g.roomCount?'#ef7a2e':'#e8d3c8');
 }
 function charmButton(){
   const g=G,o=g.owner,bx=5,by=287,bw=30,bh=27,ch=g.melt>0?1:g.charm/meltNeed();
@@ -1564,7 +1653,7 @@ function charmButton(){
     ctx.fillRect(X(bx),Y(by+bh*(1-ch)),bw*S,bh*ch*S);ctx.restore();rr(bx,by,bw,bh,8,null,K);}
   if(ready&&watch){ctx.globalAlpha=0.5+0.5*Math.sin(T*14);rr(bx-1.5,by-1.5,bw+3,bh+3,9,null,'#ff4d8d',1.4);ctx.globalAlpha=1;}
   label('💕',bx+bw/2,by+10.5,11,'#000');
-  label(g.melt>0?'📸 ×2':'чари',bx+bw/2,by+21.5,5.5,'#a0507a');
+  label(g.melt>0?(g.daily?'📸':'📸 ×2'):'чари',bx+bw/2,by+21.5,5.5,'#a0507a');
   ctx.restore();
 }
 function drawCatUI(face,cx,top,k,o){
@@ -1578,8 +1667,15 @@ const HELP=[
  {t:'НЕ НУДЬГУЙ',l:['Нічого не падає — росте нудьга.','Повна шкала — мінус ❤.','Смаколик 🐟 на столі: тапни, +❤'],pic:'bored'},
  {t:'ЧАРИ 💕',l:['Тисни 💕, коли він дивиться:','поза наповнює шкалу умилення.','Повна — фотосесія, бали ×2 📸','Третя поза поспіль — переграв 🤨'],pic:'charm'},
  {t:'СЮРПРИЗИ',l:['Вимкнуть світло, приїде бабуся,','з\'явиться лазер чи коробка —','читай підказку вгорі екрана.'],pic:'events'},
- {t:'РИБКИ Й ПАУЗА',l:['За кожну гру — рибки 🐟 на одяг.','⏸ внизу праворуч — пауза.','Там можна завершити й забрати бали.','Закриєш гру — прогрес збережеться 💾'],pic:'fish'},
+ {t:'РИБКИ Й ПАУЗА',l:['За звичайну гру — рибки 🐟 на одяг.','⏸ внизу праворуч — пауза.','Там можна завершити й забрати бали.','Закриєш гру — прогрес збережеться 💾'],pic:'fish'},
 ];
+const DAY_HELP=[
+ {t:'КІМНАТА ДНЯ',l:['Одна кімната на день для всіх.','Тапай — Пиріжок штовхає річ.','Скинь усі якнайшвидше!'],pic:'push'},
+ {t:'ЗАМРИ!',l:['Напис «⚠ ОБЕРТАЄТЬСЯ» —','не тапай! Спіймає — мінус ❤','і поверне річ на місце.'],pic:'freeze'},
+ {t:'НЕ НУДЬГУЙ',l:['Нічого не падає — росте нудьга.','Повна шкала — мінус ❤.','Вийдеш — почнеш спочатку.'],pic:'bored'},
+ {t:'ЧАРИ 💕',l:['Тисни 💕, коли він дивиться:','поза наповнює шкалу умилення.','Повна — він фотографує 📸,','а ти штовхаєш скільки встигнеш.'],pic:'charm'},
+];
+let helpList=HELP;
 function helpPic(k){
   const cx=90,top=64,bob=Math.floor(T*2)%2;
   const item=(id,x,y,sc)=>{const im=IT[id].img;ctx.drawImage(im,X(x-im.width*sc/2),Y(y),im.width*sc*S,im.height*sc*S);};
@@ -1655,7 +1751,7 @@ function render(){
     if(o.st==='look')txt(o.who==='granny'?'БАБУСЯ ДИВИТЬСЯ!':'ЗАМРИ!',90,38,o.who==='granny'?10:13,'#ff4d6d','center',1,true);
     let hint=ev?EV_HINT[ev.type]:null;
     if(ev&&ev.type==='box'&&ev.inBox>0)hint='📦 Мене нема. Я коробка.';
-    if(g.hype>0)hint='🌀 РЕЖИМ ХАОСУ: сила й бали ×2';
+    if(g.hype>0)hint=g.daily?'🌀 РЕЖИМ ХАОСУ: сила майже ×2':'🌀 РЕЖИМ ХАОСУ: сила й бали ×2';
     if(g.item&&g.item.def.beh==='treat'&&g.item.st==='table')hint='🐟 Смаколик! Тапни — з\'їж (+❤)';
     if(hint){rr(4,43.5,172,13,6.5,'rgba(26,16,40,0.62)');txt(hint,90,50,6,'#ffffff','center',0.8+0.2*Math.sin(T*6));}
     for(const f of g.floats)txt(f.txt,f.x,f.y,f.size,f.col,'center',Math.min(1,(f.life-f.t)*3));
@@ -1666,7 +1762,7 @@ function render(){
       const b=g.banner,al=Math.max(0,Math.min(1,b.t*2,(2.8-b.t)*4+0.3)),bm=MOODS[b.mood]||MOODS.calm;
       ctx.save();ctx.globalAlpha=al;
       rr(16,90,148,68,9,'rgba(255,247,238,0.97)',K);
-      label('РІВЕНЬ '+b.lvl,90,100,7,'#e86a9a');
+      label(g.daily?'КІМНАТА ДНЯ':'РІВЕНЬ '+b.lvl,90,100,7,'#e86a9a');
       txt(b.title,90,114,14,'#ffa64d','center',1,true);
       label(b.sub,90,129,6.5,'#7a4f3a');
       rr(34,137,112,14,7,'#fde6ee');
@@ -1677,15 +1773,21 @@ function render(){
     if(paused){
       ctx.fillStyle='rgba(32,20,52,0.9)';ctx.fillRect(OX,OY,LW*S,LH*S);
       txt('ПАУЗА',90,62,20,'#ffe14d','center',1,true);
+      if(g.daily){
+        label(clockTxt(g.daily.ms)+'   ·   '+'❤'.repeat(Math.max(0,g.lives))+'   ·   '+g.broken+' з '+roomLen(),90,82,7,'#fff3dc');
+        button(35,132,110,22,'🚪 ВИЙТИ','#5fb86a',openDaily,8,'leave');
+        label('кімната почнеться спочатку',90,163,5.8,'#d8c8ee');
+      }else{
       label('★ '+g.score+'   ·   '+'❤'.repeat(Math.max(0,g.lives))+'   ·   '+room().emoji+' рівень '+(g.level+1),90,82,7,'#fff3dc');
-      button(35,96,110,26,'ГРАТИ ДАЛІ ▶','#ff8a5c',()=>setPause(false),10);
       button(35,132,110,22,'🏁 ЗАВЕРШИТИ','#5fb86a',()=>finishRun(true),8);
       label('бали й рибки зарахуються одразу',90,163,5.8,'#d8c8ee');
+      label('💾 Гру збережено — можна закрити,',90,240,6,'#bfe6ff');
+      label('продовжиш із меню',90,251,6,'#bfe6ff');
+      }
+      button(35,96,110,26,'ГРАТИ ДАЛІ ▶','#ff8a5c',()=>setPause(false),10);
       button(35,174,53,20,muted?'🔇 звук':'🔊 звук',muted?'#8a7a9a':'#6aa0e0',toggleSfx,7);
       button(92,174,53,20,SAVE.music===false?'🎵 вимк.':'🎵 увімк.',SAVE.music===false?'#8a7a9a':'#6aa0e0',toggleMusic,7);
       button(35,202,110,20,'❓ ЯК ГРАТИ','#b98ad8',()=>openHelp('pause'),8);
-      label('💾 Гру збережено — можна закрити,',90,240,6,'#bfe6ff');
-      label('продовжиш із меню',90,251,6,'#bfe6ff');
     }
   }else if(state==='title'){
     ctx.fillStyle='rgba(255,238,226,0.74)';ctx.fillRect(OX,OY,LW*S,LH*S);
@@ -1709,21 +1811,59 @@ function render(){
     button(92,251,64,20,'❓ ЯК ГРАТИ','#6aa0e0',()=>openHelp('title'),6.5);
     rr(42,277,96,15,7.5,'rgba(255,255,255,0.75)',K,0.6);
     label('🐟 '+SAVE.fish+'   🏆 '+best,90,285,7,'#6b4a3a');
-    label('Погладь котика 💕',90,302,5.5,'#b08a9a','center',0.6+0.4*Math.sin(T*2));
+    label('Погладь котика 💕',90,157,5.5,'#8a4a66','center',0.75+0.25*Math.sin(T*2));
+    button(36,295,108,17,'📅 КІМНАТА ДНЯ','#5fb86a',openDaily,7.5,'daily');
     button(150,294,24,18,muted?'🔇':'🔊','rgba(120,90,110,0.55)',toggleSfx,8);
     button(6,294,24,18,'🎵','rgba(120,90,110,0.55)',toggleMusic,8);
     if(SAVE.music===false){ctx.strokeStyle='#ff4d4d';ctx.lineWidth=1.6*S;ctx.beginPath();ctx.moveTo(X(9),Y(310));ctx.lineTo(X(27),Y(296));ctx.stroke();}
+  }else if(state==='daily'){
+    const d=dayCard,gr=gravOf(d),bm=MOODS[d.mood],b=dayBest;
+    ctx.fillStyle='rgba(255,238,226,0.8)';ctx.fillRect(OX,OY,LW*S,LH*S);
+    txt('КІМНАТА ДНЯ',90,22,15,'#ffa64d','center',1,true);
+    label(dateTxt(d.date)+' · однакова для всіх',90,40,6.5,'#6b4a3a');
+    rr(52,124,76,9,4.5,'#f7b7cb',K);
+    drawCatUI(G.cat.faceT>0?G.cat.face:(G.cat.blink<0?'blink':'idle'),90,46+Math.floor(T*2)%2,2.4);
+    BTN.push({x:50,y:54,w:80,h:70,fn:petCat});
+    for(const p of uiSparks)drawSpark(p,PR);
+    rr(14,142,152,74,9,'rgba(255,250,243,0.96)',K,0.8);
+    label(room().emoji+' '+room().name+' · речей: '+d.items.length,90,153,7.5,'#4a2c1e');
+    label(gr.em+' '+gr.name,90,167,7.5,'#3d7bd9');
+    label(gr.sub,90,178,6,'#6b4a3a');
+    label('Господар '+bm.em+' '+bm.name,90,191,6.5,'#a0507a');
+    label('Спіймає — поверне річ на місце',90,205,6,'#6b4a3a');
+    label(b?(b.done?'🏆 Твій час сьогодні: '+clockTxt(b.ms):'🐾 Сьогодні скинуто '+b.broken+' з '+b.of):'Сьогодні ти тут ще не бешкетував',90,228,6.5,'#6b4a3a');
+    button(40,240,100,26,'ГРАТИ ▶','#ff8a5c',()=>playShown(d.date),10,'play');
+    button(52,278,76,20,'◀ МЕНЮ','#b98ad8',()=>{state='title';sfx.click();},7.5,'menu');
+  }else if(state==='dayend'){
+    const r=dayRes,rm=room(),gr=gravOf(r),b=dayBest;
+    ctx.fillStyle='rgba(32,20,52,0.82)';ctx.fillRect(OX,OY,LW*S,LH*S);
+    txt(r.done?'ГРАВІТАЦІЯ':'ПИРІЖКА ВИГНАЛИ',90,26,16,'#ffa64d','center',1,true);
+    txt(r.done?'ПЕРЕМОГЛА 🐾':'НА БАЛКОН 🥶',90,42,14,'#bfe6ff','center',1,true);
+    rr(54,98,72,8,4,'#5a4a7a');
+    drawCatUI(G.cat.faceT>0?G.cat.face:(r.done?'happy':'sad'),90,48,1.8);
+    for(const p of uiSparks)drawSpark(p,PR);
+    txt(r.done?clockTxt(r.ms):r.broken+' з '+r.of,90,126,24,'#ffe14d','center',1,true);
+    txt(r.record?'НАЙКРАЩЕ ЗА СЬОГОДНІ! 🎉':b&&r.date===day.key()?(b.done?'Найкраще сьогодні: '+clockTxt(b.ms):'Найкраще сьогодні: '+b.broken+' з '+b.of):r.date===day.key()?'Усе лишилося на столі':'Кімната за '+dateTxt(r.date),90,147,7.5,r.record?'#7bd389':'#fff3dc');
+    if(r.done)txt('Скинуто '+r.broken+' з '+r.of+' · '+'❤'.repeat(r.lives),90,162,7,'#ffb3c1');
+    txt(dateTxt(r.date)+' · '+rm.emoji+' '+rm.name+' · '+gr.em+' '+gr.name,90,176,6.5,'#fff3dc');
+    if(overT>0.8){
+      button(40,190,100,24,'ЩЕ РАЗ ▶','#ff8a5c',()=>playShown(r.date),10,'again');
+      button(40,222,100,21,'📤 ПОДІЛИТИСЯ','#6aa0e0',()=>{shareArmed=true;},8,'share');
+      button(52,252,76,20,'◀ МЕНЮ','#b98ad8',()=>{state='title';sfx.click();},7.5,'menu');
+      BTN.push({x:55,y:60,w:70,h:38,fn:petCat});
+    }
+    if(toast)txt(toast.s,90,288,8,'#7bd389','center',Math.min(1,toast.t*3));
   }else if(state==='help'){
     ctx.fillStyle='rgba(255,238,226,0.93)';ctx.fillRect(OX,OY,LW*S,LH*S);
-    const P=HELP[helpPage],last=helpPage===HELP.length-1;
+    const P=helpList[helpPage],last=helpPage===helpList.length-1;
     txt('ЯК ГРАТИ',90,18,13,'#ff9ec4','center',1,true);
     rr(14,34,152,104,12,'#fffaf3',K,0.8);
     helpPic(P.pic);
     txt(P.t,90,152,12,'#ffa64d','center',1,true);
     P.l.forEach((l,i)=>label(l,90,170+i*12.5,6.6,'#4a2c1e'));
-    for(let i=0;i<HELP.length;i++)rr(90-HELP.length*5+i*10+2,228,6,6,3,i===helpPage?'#ff8a5c':'#e8d3c8');
+    for(let i=0;i<helpList.length;i++)rr(90-helpList.length*5+i*10+2,228,6,6,3,i===helpPage?'#ff8a5c':'#e8d3c8');
     button(12,244,34,24,'◀',helpPage>0?'#ffb347':'#e8d3c8',()=>{if(helpPage>0){helpPage--;sfx.click();}},10);
-    button(52,244,116,24,last?(helpFrom==='start'?'ГРАТИ ▶':'ЗРОЗУМІЛО'):'ДАЛІ ▶',last?'#ff8a5c':'#ffb347',()=>{if(last)closeHelp();else{helpPage++;sfx.click();}},9);
+    button(52,244,116,24,last?(helpFrom==='start'||helpFrom==='daily'?'ГРАТИ ▶':'ЗРОЗУМІЛО'):'ДАЛІ ▶',last?'#ff8a5c':'#ffb347',()=>{if(last)closeHelp();else{helpPage++;sfx.click();}},9);
     if(!last)button(55,280,70,16,'пропустити','#c9a7b8',closeHelp,6.5);
   }else if(state==='wardrobe'){
     ctx.fillStyle='rgba(255,238,226,0.9)';ctx.fillRect(OX,OY,LW*S,LH*S);
@@ -1745,7 +1885,7 @@ function render(){
       else{label('🔒 '+it.name+' · '+it.price+'🐟',90,y+13.5,6.2,SAVE.fish>=it.price?'#2f9a4a':'#9a7a6a');BTN.push({x:36,y:y+4,w:108,h:18,fn:()=>buy(sl)});}
     });
     if(toast)txt(toast.s,90,268,8,'#ff8fb8','center',Math.min(1,toast.t*3));
-    else label('Рибки 🐟 даються за кожну гру',90,268,5.8,'#a0708a');
+    else label('Рибки 🐟 даються за звичайну гру',90,268,5.8,'#a0708a');
     button(45,280,90,24,'ГОТОВО','#ff8a5c',()=>{state='title';},10);
   }else if(state==='over'){
     ctx.fillStyle='rgba(32,20,52,0.82)';ctx.fillRect(OX,OY,LW*S,LH*S);
@@ -1777,7 +1917,7 @@ cv.addEventListener('pointerdown',e=>{
   gestured=true;music();
   if(lx<0||lx>=LW||ly<0||ly>=LH)return; // the black letterbox around the 180×320 playfield is not part of the game
   if(state!=='play'||paused){
-    if(state==='over'&&overT<0.8)return;
+    if((state==='over'||state==='dayend')&&overT<0.8)return;
     for(let i=BTN.length-1;i>=0;i--){const b=BTN[i];if(lx>=b.x&&lx<=b.x+b.w&&ly>=b.y&&ly<=b.y+b.h){b.fn();return;}}
     return;
   }
@@ -1785,12 +1925,16 @@ cv.addEventListener('pointerdown',e=>{
   if(lx<38&&ly>283){charm();return;}
   tap(lx,ly);
 },{passive:false});
+/* sharing and copying need a user activation, and a touch gives one only when the finger lifts: the button arms it, the release acts */
+window.addEventListener('pointerup',()=>{if(shareArmed){shareArmed=false;shareDay();}});
+window.addEventListener('pointercancel',()=>{shareArmed=false;});
 document.addEventListener('contextmenu',e=>e.preventDefault());
 window.addEventListener('keydown',e=>{
   gestured=true;music();
   if(e.repeat)return; // a held key fires keydown again and again: act on the first press only
+  if(state==='daily'||state==='dayend'){if(e.code==='Escape')state='title';else if((e.code==='Space'||e.code==='Enter')&&(state==='daily'||overT>0.8)){ac();playShown(state==='daily'?dayCard.date:dayRes.date);}return;}
   if(e.code==='Escape'&&state==='wardrobe'){state='title';return;}
-  if(state==='help'){if(e.code==='ArrowRight'||e.code==='Space'||e.code==='Enter'){helpPage<HELP.length-1?helpPage++:closeHelp();}else if(e.code==='ArrowLeft')helpPage=Math.max(0,helpPage-1);else if(e.code==='Escape')closeHelp();return;}
+  if(state==='help'){if(e.code==='ArrowRight'||e.code==='Space'||e.code==='Enter'){helpPage<helpList.length-1?helpPage++:closeHelp();}else if(e.code==='ArrowLeft')helpPage=Math.max(0,helpPage-1);else if(e.code==='Escape')closeHelp();return;}
   if((e.code==='Escape'||e.code==='KeyP')&&state==='play'){setPause(!paused);return;}
   if(paused){if(e.code==='Space'||e.code==='Enter')setPause(false);return;}
   if((e.code==='KeyC'||e.code==='ArrowDown'||e.code==='ShiftLeft')&&state==='play'){ac();charm();return;}
@@ -1798,7 +1942,7 @@ window.addEventListener('keydown',e=>{
 function autoPause(){if(state==='play'&&!paused&&G.ending<=0){paused=true;}saveRun();music();}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)autoPause();else music();});
 window.addEventListener('pagehide',autoPause);window.addEventListener('blur',()=>{if(state==='play'&&!paused&&G.ending<=0)paused=true;});
-window.__pz={step:dt=>{update(dt);render();},seq:()=>SEQ&&{step:SEQ.step,t:AC.currentTime,st:AC.state,gain:SEQ.out.gain.value},pause:v=>setPause(v),finish:()=>finishRun(true),resume:()=>resumeRun(),help:()=>openHelp('title'),run:()=>savedRun,save:()=>saveRun(),btn:()=>BTN,SAVE:()=>SAVE,wardrobe:openWardrobe,cat:(f,lk)=>{renderCat(f,{lk});return CB;},G:()=>G,ev:t=>startEvent(t),next:()=>{G.roomCount=ROOM_LEN;G.item=null;},st:()=>state,charm:()=>charm(),upd:dt=>update(dt),snd:()=>{ac();return {meow,sfx,petCat,buf:()=>SND_BUF};}};
+window.__pz={step:dt=>{update(dt);render();},seq:()=>SEQ&&{step:SEQ.step,t:AC.currentTime,st:AC.state,gain:SEQ.out.gain.value},pause:v=>setPause(v),finish:()=>finishRun(true),resume:()=>resumeRun(),help:()=>openHelp('title'),run:()=>savedRun,save:()=>saveRun(),btn:()=>BTN,SAVE:()=>SAVE,wardrobe:openWardrobe,cat:(f,lk)=>{renderCat(f,{lk});return CB;},G:()=>G,ev:t=>startEvent(t),next:()=>{G.roomCount=ROOM_LEN;G.item=null;},st:()=>state,charm:()=>charm(),upd:dt=>update(dt),day:{key:day.key,make:day.make,best:day.best,start:startDaily,tap:()=>tap(-99,-99),result:()=>dayRes,scenes:()=>Object.fromEntries(ROOMS.map(r=>[r.id,r.items]))},snd:()=>{ac();return {meow,sfx,petCat,buf:()=>SND_BUF};}};
 
 let last=performance.now();
 function loop(now){

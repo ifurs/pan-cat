@@ -2,6 +2,15 @@
 
 Newest on top.
 
+## 2026-12-22 · Room of the day (branch `claude/week-1222`)
+
+- «📅 КІМНАТА ДНЯ» on the title: one room per UTC date, the same for everyone, with its own gravity, things, owner mood and scripted turns. Result is the time; only today's own best is kept; shared as text on a tap. No fish, streak or countdown. Spec: `docs/DAILY.md`.
+- «Погладь котика» moved onto the cat's stand to make place for the button.
+- Checked: `npm test` (sw, smoke, and the new `tests/daily.mjs`). A scripted careful player finishes 60 of 60 rooms in 34–68 s without poses; blind tapping finishes none. A longer look at 1500 dates: the careful player finishes all, blind tapping wins 3.
+- A fresh reviewer's findings are fixed: dead keys on the title after leaving a paused room, a card open past midnight starting another room, help that promised fish and a saved run, «best» for nothing broken, rooms with fewer than two guests; each has a check.
+- The ordinary game: 60 scripted runs with the same random numbers end the same on the old and the new `index.html`.
+- Not checked: a real phone, the system share sheet of a real phone, the arcade copy.
+
 ## 2026-12-22 · Wording (branch `claude/autopilot-D2`, not committed)
 
 - The photo-session banner said «ОЧКИ ×2» while the help says «бали ×2»: now «БАЛИ ×2», with a smoke check for the old word. README, CLAUDE.md and `dev/README.md` name the shipped offline files.
