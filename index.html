@@ -1814,10 +1814,11 @@ function render(){
     rr(42,277,96,15,7.5,'rgba(255,255,255,0.75)',K,0.6);
     label('🐟 '+SAVE.fish+'   🏆 '+best,90,285,7,'#6b4a3a');
     label('Погладь котика 💕',90,157,5.5,'#8a4a66','center',0.75+0.25*Math.sin(T*2));
-    button(36,295,108,17,'📅 КІМНАТА ДНЯ','#5fb86a',openDaily,7.5,'daily');
-    button(150,294,24,18,muted?'🔇':'🔊','rgba(120,90,110,0.55)',toggleSfx,8);
-    button(6,294,24,18,'🎵','rgba(120,90,110,0.55)',toggleMusic,8);
-    if(SAVE.music===false){ctx.strokeStyle='#ff4d4d';ctx.lineWidth=1.6*S;ctx.beginPath();ctx.moveTo(X(9),Y(310));ctx.lineTo(X(27),Y(296));ctx.stroke();}
+    // 22.6 units are 40 px or more on a screen of 320×568 and bigger
+    button(36,294.3,108,22.6,'📅 КІМНАТА ДНЯ','#5fb86a',openDaily,7.5,'daily');
+    button(150,294.3,24,22.6,muted?'🔇':'🔊','rgba(120,90,110,0.55)',toggleSfx,8);
+    button(6,294.3,24,22.6,'🎵','rgba(120,90,110,0.55)',toggleMusic,8);
+    if(SAVE.music===false){ctx.strokeStyle='#ff4d4d';ctx.lineWidth=1.6*S;ctx.beginPath();ctx.moveTo(X(9),Y(313));ctx.lineTo(X(27),Y(298.5));ctx.stroke();}
   }else if(state==='daily'){
     const d=dayCard,gr=gravOf(d),bm=MOODS[d.mood],b=dayBest;
     ctx.fillStyle='rgba(255,238,226,0.8)';ctx.fillRect(OX,OY,LW*S,LH*S);

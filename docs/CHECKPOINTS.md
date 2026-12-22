@@ -2,6 +2,11 @@
 
 Newest on top.
 
+## 2026-12-22 · Bigger «Кімната дня» button (branch `claude/week-b18`)
+
+- The button was 35 px high at 375×812, too small for a finger. It and its two neighbours (music, sound) are now 47 px there and 40 px on a 320×568 screen, in one row.
+- Checked: `tests/daily.mjs` measures the row at 375×812, 360×640 and 320×568. `npm test`: all checks passed; on the old page the three new checks fail (35.4, 34.0 and 30.2 px). Not checked: a real phone.
+
 ## 2026-12-22 · Room of the day (branch `claude/week-1222`)
 
 - «📅 КІМНАТА ДНЯ» on the title: one room per UTC date, the same for everyone, with its own gravity, things, owner mood and scripted turns. Result is the time; only today's own best is kept; shared as text on a tap. No fish, streak or countdown. Spec: `docs/DAILY.md`.

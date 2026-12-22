@@ -173,6 +173,12 @@ try {
   const small = async () => (await buttons(pg)).filter((b) => b.x < 0 || b.y < 0 || b.x + b.w > 180 || b.y + b.h > 320 || Math.min(b.w, b.h) * 375 / 180 < 30);
   const screen = async (name) => { const f = await frameText(pg), s = await small(); check(!f.hits.length && !s.length, `${name}: no overlapping text, every button fits a finger${f.hits.length ? ': ' + f.hits.join(', ') : ''}${s.length ? JSON.stringify(s) : ''}`); return f.lines.join('\n'); };
   await screen('title with the new button');
+  for (const [width, height] of [[375, 812], [360, 640], [320, 568]]) { // a finger needs 40 px
+    await pg.setViewportSize({ width, height });
+    const row = (await buttons(pg)).filter((b) => b.y > 290), k = Math.min(width / 180, height / 320), d = row.find((b) => b.id === 'daily');
+    check(d && d.h * k >= 40 && row.every((b) => b.h === d.h && (b.y + b.h) <= 318), `«КІМНАТА ДНЯ» is ${d && (d.h * k).toFixed(1)} px high at ${width}×${height}, in one row with its neighbours`);
+  }
+  await pg.setViewportSize({ width: 375, height: 812 });
   await press(pg, 'daily');
   check(await st(pg) === 'daily', '«КІМНАТА ДНЯ» opens the card of the day');
   const card = await screen('card');
