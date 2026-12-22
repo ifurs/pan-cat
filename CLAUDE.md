@@ -1,6 +1,6 @@
 # Пиріжок проти гравітації: notes for Claude
 
-Pixel-art phone game in one file, `index.html`, served as-is by GitHub Pages (https://ifurs.github.io/pan-cat/). Public repo: no secrets or private notes in any file.
+Pixel-art phone game in one file, `index.html`, served as-is by GitHub Pages (https://ifurs.github.io/pan-cat/) and by the arcade (https://games.kadryk.app/pan-cat/). Public repo: no secrets or private notes in any file.
 
 ## Single-file build
 - `index.html` is the source and the build: edit it directly. It has no dependencies, and sounds and fonts are base64 inside it.
@@ -28,10 +28,10 @@ Pixel-art phone game in one file, `index.html`, served as-is by GitHub Pages (ht
 - `.github/workflows/smoke.yml` runs it on every push and PR.
 
 ## Publishing (GitHub Pages)
-- `node tools/build-site.mjs` builds `_site/`: `index.html`, `LICENSE` and the credit/OFL files. Nothing else is published.
+- `node tools/build-site.mjs` builds `_site/`: `index.html`, `sw.js`, `manifest.webmanifest`, `icons/`, `LICENSE` and the credit/OFL files (`SHIP`). Nothing else is published.
 - `.github/workflows/pages.yml` (on push to main): build `_site/`, smoke-test that folder (`SITE_DIR=_site`), deploy with `actions/deploy-pages`.
 - The deploy job runs only when Settings → Pages → Source is "GitHub Actions". While it is "Deploy from a branch", Pages keeps serving the whole `main` branch as before and the workflow skips the deploy with a notice.
-- If a new shipped file is ever added (unlikely for a one-file game), add it to `SHIP` in `tools/build-site.mjs`.
+- If a new shipped file is added, add it to `SHIP` in `tools/build-site.mjs`.
 
 ## Dev files
 Prototypes and demos live in `dev/` (`original.html`, `cat-variants.*`, `chibi_rows.js`, `cat-sounds-demo.mp3`). With the Pages workflow they are not published; with branch deploy they are still public under `/dev/`.

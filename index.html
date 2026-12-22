@@ -653,7 +653,7 @@ function melt(){
   const g=G,o=g.owner; g.charm=0; g.stats.melts++; g.meltRoom++;
   if(o.who==='granny'){g.score+=25;g.bored=0;float('👵 Бабуся розчулилась: +25, нудьга = 0',90,140,'#ffb3c1',8,1.8);sfx.nom();return;}
   g.melt=4; o.st='back'; o.t=4.4; o.fake=false;
-  say('Це треба сфоткати! 📸',1.6); float('🥰 ГОСПОДАР РОЗТАНУВ! ОЧКИ ×2',90,140,'#ff8fc8',9,1.8); sfx.fanfare(); later(()=>sfx.trill(),300);
+  say('Це треба сфоткати! 📸',1.6); float('🥰 ГОСПОДАР РОЗТАНУВ! БАЛИ ×2',90,140,'#ff8fc8',9,1.8); sfx.fanfare(); later(()=>sfx.trill(),300);
 }
 /* Space/Enter in a run: keyboard players cannot point, so an event that wants a tap on a spot gets it
    (pounce on the laser dot, jump into the landed box); otherwise a plain swipe */

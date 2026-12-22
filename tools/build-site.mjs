@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds the GitHub Pages site into _site/: the game (index.html) plus the license and credit files.
+// Builds the GitHub Pages site into _site/: the game (index.html), its offline and install files, and the license and credit files.
 // Prototypes in dev/, raw audio and fonts, embed scripts and tests are not published.
 //   node tools/build-site.mjs [outDir]     (default _site)
 import { cpSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';

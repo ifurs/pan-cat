@@ -64,6 +64,9 @@ const textOverlaps = (page) => page.evaluate(() => {
   }
   return hits;
 });
+// the game counts «бали», never «очки» (the photo-session banner once said the other word)
+const oldWord = fs.readFileSync(path.join(REPO, 'index.html'), 'utf8').match(/(?<![а-яіїєґ])очк(и|ів|ами|ах|ам)(?![а-яіїєґ])/giu) || [];
+check(!oldWord.length, `text says «бали», not «очки»${oldWord.length ? ': ' + oldWord.join(', ') : ''}`);
 const ready = (page) => page.waitForFunction(() => window.__pz && __pz.st(), null, { timeout: 10000 });
 const RUN_FIELDS = ['score', 'lives', 'room', 'roomCount', 'broken'];
 const pickRun = (r) => r && Object.fromEntries(RUN_FIELDS.map((k) => [k, r[k]]));

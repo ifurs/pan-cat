@@ -2,6 +2,10 @@
 
 Newest on top.
 
+## 2026-12-22 · Wording (branch `claude/autopilot-D2`, not committed)
+
+- The photo-session banner said «ОЧКИ ×2» while the help says «бали ×2»: now «БАЛИ ×2», with a smoke check for the old word. README, CLAUDE.md and `dev/README.md` name the shipped offline files.
+
 ## 2026-12-21 · Evening pass (branch `claude/evening-1221`)
 
 - Pause screen: pausing in the first 2.6 s of a room drew the room banner and the HUD through the 90% overlay, so «🛋 Вітальня» crossed «ГРАТИ ДАЛІ ▶» and «Господар … » crossed «🏁 ЗАВЕРШИТИ». While paused only the pause screen's text is drawn now (the banner timer was already frozen). New smoke check: no lines of text overlap on the pause screen during the banner (failed before the fix).
