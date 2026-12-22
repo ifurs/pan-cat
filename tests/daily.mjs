@@ -229,6 +229,12 @@ try {
     if (await pg.evaluate(() => __pz.day.best()) !== null) check(false, `damaged data is ignored: ${bad}`);
   }
   await pg.evaluate((b) => localStorage.setItem('pyrizhok_daily', b), JSON.stringify(b1));
+  // storage that can be read but not written (quota full): the best lasts for the session, a worse try is no record
+  const full = await pg.evaluate((d) => { localStorage.removeItem('pyrizhok_daily'); const set = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new Error('quota'); };
+    const a = playDay(d, 'careful'); playDay(d, 'masher'); const r = [a.ms, (__pz.day.best() || {}).ms, __pz.day.result().record]; Storage.prototype.setItem = set; return r; }, dates[0]);
+  check(full[0] === full[1] && !full[2], `with full storage the best lasts for the session (${JSON.stringify(full)})`);
+  await pg.evaluate((b) => localStorage.setItem('pyrizhok_daily', b), JSON.stringify(b1));
+  await pg.reload(); await ready(pg);
   // yesterday's room finished after midnight: shown, but it is not today's best
   // the card and the result never start another room than the one they show
   await press(pg, 'daily');

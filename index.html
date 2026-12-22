@@ -503,9 +503,11 @@ const day=(()=>{
   const better=(x,y)=>!y||(x.done!==y.done?x.done:x.done?x.ms<y.ms:x.broken>y.broken);
   const num=(v,a,b)=>typeof v==='number'&&v>=a&&v<=b;
   function best(){ // today's own best, or null; anything damaged or from another day counts as none
-    try{const r=JSON.parse(localStorage.getItem('pyrizhok_daily')||'null'),b=r&&r.v===1&&r.date===key()&&r.best;
-      return b&&typeof b.done==='boolean'&&num(b.of,1,99)&&num(b.broken,0,b.of)&&num(b.ms,0,1e8)&&num(b.lives,0,3)?b:null;}catch(e){return mem&&mem.date===key()?mem.best:null;}}
-  let mem=null; // only for a browser that blocks storage
+    let r=null;try{r=JSON.parse(localStorage.getItem('pyrizhok_daily')||'null');}catch(e){}
+    const read=x=>{const b=x&&x.v===1&&x.date===key()&&x.best;
+      return b&&typeof b.done==='boolean'&&num(b.of,1,99)&&num(b.broken,0,b.of)&&num(b.ms,0,1e8)&&num(b.lives,0,3)?b:null;};
+    const kept=read(r),m=read(mem);return m&&better(m,kept)?m:kept;}
+  let mem=null; // for a browser whose storage is blocked or full
   function keep(date,r){ // a room begun before midnight must not become the new day's best, and nothing broken is no result
     if(date!==key()||!r.broken||!better(r,best()))return false;
     mem={v:1,date,best:r};try{localStorage.setItem('pyrizhok_daily',JSON.stringify(mem));}catch(e){}return true;}
