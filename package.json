@@ -3,7 +3,7 @@
   "private": true,
   "description": "Пиріжок проти гравітації: one-file pixel-art phone game.",
   "scripts": {
-    "test": "node tests/sw.test.mjs && node tests/smoke.mjs && node tests/daily.mjs",
+    "test": "node --test tests/saves.test.mjs && node tests/sw.test.mjs && node tests/smoke.mjs && node tests/daily.mjs",
     "build": "node tools/build-site.mjs"
   },
   "devDependencies": {
