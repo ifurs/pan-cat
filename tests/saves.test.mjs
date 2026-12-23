@@ -28,7 +28,7 @@ function page(stored = {}, { blocked = false, full = false } = {}) {
   const lists = 'const ROOMS=Array.from({length:4},(_,i)=>({id:"r"+i})),IT={},GRAVS=[],MOODS={},WP={},uiSparks=[],G={cat:{}},sfx={party(){},nope(){},trill(){}};let best=0,newBest=false,savedRun=null,toast=null;function later(){}function sparkle(){}';
   vm.runInContext(`${lists}\n${SRC}\nglobalThis.out={day,get SAVE(){return SAVE},migrate,persist,loadRun,payout,buy,WP,get best(){return best}};`, box);
   const plain = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
-  return { m, clock, day: { best: () => plain(box.out.day.best()), keep: (d, r) => box.out.day.keep(d, r), key: () => box.out.day.key() }, get save() { return plain(box.out.SAVE); }, persist: () => box.out.persist(), loadRun: () => plain(box.out.loadRun()), game: box.out };
+  return { m, clock, day: { best: () => plain(box.out.day.best()), keep: (d, r) => box.out.day.keep(d, r), key: () => box.out.day.key() }, get save() { return plain(box.out.SAVE); }, persist: () => box.out.persist(), u: (...k) => box.out.day.u(...k), loadRun: () => plain(box.out.loadRun()), game: box.out };
 }
 const TODAY = '2026-12-22';
 const win = (ms, lives = 2) => ({ done: true, broken: 8, of: 8, ms, lives }), loss = (broken, ms = 30000) => ({ done: false, broken, of: 8, ms, lives: 0 });
@@ -55,6 +55,11 @@ test('only today counts, by UTC', () => {
   p.clock.now = Date.parse('2026-12-23T00:00:00Z'); assert.equal(p.day.best(), null);
   assert.equal(p.day.keep(TODAY, win(5)), false, 'a room begun before midnight does not become the new day’s best');
   assert.equal(JSON.parse(p.m.get('pyrizhok_daily')).date, TODAY, 'and nothing is written over');
+});
+
+test('the numbers a room is drawn from never change: two players on two versions get the same room', () => {
+  const { u } = page();
+  assert.deepEqual([u(TODAY, 'grav'), u(TODAY, 'fake', 3), u('Пиріжок')].map((x) => Math.round(x * 2 ** 32)), [169339535, 3369824949, 3303099220]);
 });
 
 test('damaged data counts as none, whichever field it is', () => {
