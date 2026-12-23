@@ -264,6 +264,12 @@ try {
   check(lost && kept.st === 'over' && kept.run && kept.run.score === 46 && kept.run.broken === 3, `tab 1's defeat animation ends without deleting tab 2's new checkpoint (${kept.run ? 'score ' + kept.run.score : 'gone'})`);
   await page2.close();
 
+  // After an ordinary game the menu is one tap away: the room of the day is only there.
+  await page.evaluate(() => { for (let i = 0; i < 60; i++) __pz.step(1 / 60); });
+  const menu = await page.evaluate(() => { const b = __pz.btn().find((x) => x.id === 'menu'); return b && [b.x + b.w / 2, b.y + b.h / 2, b.w]; });
+  if (menu) await tapLogical(page, menu[0], menu[1]);
+  check(menu && menu[2] >= 44 / 375 * 180 && await page.evaluate(() => __pz.st()) === 'title', 'the end of an ordinary game has a way to the menu');
+
   // Installable and offline: the service worker takes control after the first visit, and the second visit works
   // with no network (airplane mode). A fresh context, so the tabs above stay as they were.
   const ctx3 = await browser.newContext({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });

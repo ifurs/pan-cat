@@ -2,6 +2,12 @@
 
 Newest on top.
 
+## 2026-12-23 · What a stranger tripped over on the live site
+
+- After an ordinary game there was no way to the title, where «Кімната дня» is: «◀ МЕНЮ» stands next to «ГАРДЕРОБ» now.
+- A won room of the day said «ГРАВІТАЦІЯ ПЕРЕМОГЛА», which reads like a loss. Now «УСЕ НА ПІДЛОЗІ! ПИРІЖОК ПЕРЕМІГ 🐾».
+- `npm test`: all checks passed, one new in `tests/smoke.mjs` and one in `tests/daily.mjs`.
+
 ## 2026-12-22 · Bigger «Кімната дня» button (branch `claude/week-b18`)
 
 - The button was 35 px high at 375×812, too small for a finger. It and its two neighbours (music, sound) are now 47 px there and 40 px on a 320×568 screen, in one row.

@@ -1840,8 +1840,8 @@ function render(){
   }else if(state==='dayend'){
     const r=dayRes,rm=room(),gr=gravOf(r),b=dayBest;
     ctx.fillStyle='rgba(32,20,52,0.82)';ctx.fillRect(OX,OY,LW*S,LH*S);
-    txt(r.done?'ГРАВІТАЦІЯ':'ПИРІЖКА ВИГНАЛИ',90,26,16,'#ffa64d','center',1,true);
-    txt(r.done?'ПЕРЕМОГЛА 🐾':'НА БАЛКОН 🥶',90,42,14,'#bfe6ff','center',1,true);
+    txt(r.done?'УСЕ НА ПІДЛОЗІ!':'ПИРІЖКА ВИГНАЛИ',90,26,16,'#ffa64d','center',1,true);
+    txt(r.done?'ПИРІЖОК ПЕРЕМІГ 🐾':'НА БАЛКОН 🥶',90,42,14,'#bfe6ff','center',1,true);
     rr(54,98,72,8,4,'#5a4a7a');
     drawCatUI(G.cat.faceT>0?G.cat.face:(r.done?'happy':'sad'),90,48,1.8);
     for(const p of uiSparks)drawSpark(p,PR);
@@ -1906,7 +1906,8 @@ function render(){
     txt('+'+g.fishGain+' 🐟  (усього '+SAVE.fish+')',90,194.5,7,'#8fd3ff');
     if(overT>0.8){
       button(40,214,100,24,'ЩЕ РАЗ ▶','#ff8a5c',start,10);
-      button(40,246,100,21,'🎀 ГАРДЕРОБ','#b98ad8',openWardrobe,8);
+      button(22,246,86,21,'🎀 ГАРДЕРОБ','#b98ad8',openWardrobe,7.5);
+      button(112,246,46,21,'◀ МЕНЮ','#b98ad8',()=>{state='title';sfx.click();},7,'menu'); // the room of the day is on the title screen
       label(g.quit?'Погладь його — він заслужив 💕':'Погладь його — він не винен 🥺',90,282,6,'#cdb8e8');
       BTN.push({x:55,y:60,w:70,h:50,fn:petCat});
     }

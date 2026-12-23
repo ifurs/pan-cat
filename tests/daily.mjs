@@ -209,6 +209,7 @@ try {
   await pg.evaluate(() => { for (let i = 0; i < 70; i++) __pz.upd(1 / 60); });
   const end = await screen('result');
   check(end.includes(`${won.of} з ${won.of}`), 'the result shows how many things fell');
+  check(end.includes('ПИРІЖОК ПЕРЕМІГ') && !end.includes('ГРАВІТАЦІЯ'), 'a win reads like a win');
   const bestOf = () => pg.evaluate(() => JSON.parse(localStorage.getItem('pyrizhok_daily') || 'null'));
   const b1 = await bestOf();
   check(b1 && b1.v === 1 && b1.date === '2026-12-22' && b1.best.ms === won.ms, `own best is kept for the date (${JSON.stringify(b1)})`);
